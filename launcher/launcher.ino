@@ -36,6 +36,10 @@
 #include "../GameBase.h"         // NOTE_* müzik notaları + osPlaySound ortak API
 #include "../dev_tools.h"        // USB Screenshot ve Dev Tools
 
+// SharedJoystick yon kodlari; launcher navigasyonu kendi analog akisinda kalir.
+constexpr int DIR_UP = 0, DIR_RIGHT = 1, DIR_DOWN = 2, DIR_LEFT = 3;
+#include "../SharedJoystick.h"
+
 // TFT ekran nesnesi — tüm 2D çizimler bu nesne üzerinden yapılır
 TFT_eSPI tft = TFT_eSPI();
 TFT_eSprite fb = TFT_eSprite(&tft); // Sanal Tuval (FrameBuffer) V3.0
@@ -1488,9 +1492,13 @@ void openToolsMenu() {
     input.reset(millis());
     playSound(NOTE_E5, 50); delay(60); osBuzzerOff();
 
-    enum { TOOL_SW = 0, TOOL_TIMER = 1, TOOL_METRO = 2 };
+    enum { TOOL_SW = 0, TOOL_TIMER = 1, TOOL_METRO = 2, TOOL_JOY = 3, TOOL_COUNT = 4 };
     int tool = TOOL_SW;
-    const char* tabNames[3] = { "STOPWATCH", "TIMER", "METRONOME" };
+    const char* tabNames[TOOL_COUNT] = { "STOPWATCH", "TIMER", "METRONOME", "JOYSTICK" };
+    JoystickProcessor testJoy;
+    testJoy.init(joyCenterX, joyCenterY);
+    int testRawX = joyCenterX, testRawY = joyCenterY;
+    uint32_t lastTestMs = millis() - 16;
 
     // Kronometre durumu
     bool     swRun   = false;
@@ -1521,6 +1529,13 @@ void openToolsMenu() {
         uint32_t now = millis();
         input.update(now);
         if (input.b.pressed) { osBuzzerOff(); break; }
+        // Oyunlardaki 60 FPS'e yakin ornekle; yerel merkez launcher'i etkilemez.
+        if (tool == TOOL_JOY && now - lastTestMs >= 16) {
+            testRawX = analogRead(JOY_X);
+            testRawY = analogRead(JOY_Y);
+            testJoy.update();
+            lastTestMs = now;
+        }
 
         // ─── Geri sayım: her karede kontrol (sekmeden bağımsız arka planda biter) ───
         if (timerRun) {
@@ -1567,9 +1582,9 @@ void openToolsMenu() {
         { int w = strlen(tabNames[tool]) * 6; fb.setCursor(146 - w, 25); fb.print(tabNames[tool]); }
         fb.drawFastHLine(16, 35, 128, RGB_FIX(0, 90, 80));
 
-        // Sekme göstergesi (3 nokta)
-        for (int i = 0; i < 3; i++) {
-            int dx = 66 + i * 10;
+        // Sekme gostergesi (4 nokta)
+        for (int i = 0; i < TOOL_COUNT; i++) {
+            int dx = 65 + i * 10;
             if (i == tool) fb.fillCircle(dx, 41, 3, games[TOOLS_INDEX].primaryColor);
             else           fb.drawCircle(dx, 41, 3, RGB_FIX(0, 90, 80));
         }
@@ -1614,7 +1629,7 @@ void openToolsMenu() {
             }
             osToolHints(timerAlarm ? "A:OK" : (timerRun ? "A:Pause" : "A:Start"),
                         "B:Exit", "C:Tab", "D:Reset");
-        } else {
+        } else if (tool == TOOL_METRO) {
             // ─── Metronom — BPM ───
             snprintf(buf, sizeof(buf), "%d", bpm);
             // Timer ve Stopwatch gibi sadece büyük metni tam merkeze ortala
@@ -1633,6 +1648,20 @@ void openToolsMenu() {
             
             // Metronomda D eylemi: D:Reset eklendi
             osToolHints(metroRun ? "A:Stop" : "A:Start", "B:Exit", "C:Tab", "D:Reset");
+        } else if (tool == TOOL_JOY) {
+            char line[24];
+            fb.setTextSize(1);
+            fb.setTextColor(COL_WHITE);
+            snprintf(line, sizeof(line), "RAW %4d %4d", testRawX, testRawY);
+            fb.setCursor(18, 49); fb.print(line);
+            snprintf(line, sizeof(line), "CTR %4d %4d", testJoy.centerX, testJoy.centerY);
+            fb.setCursor(18, 59); fb.print(line);
+            snprintf(line, sizeof(line), "EMA %5d %5d", (int)testJoy.emaX, (int)testJoy.emaY);
+            fb.setCursor(18, 69); fb.print(line);
+            const char* dirs[] = { "UP", "RIGHT", "DOWN", "LEFT" };
+            fb.setCursor(18, 79); fb.print("DIR ");
+            fb.print(testJoy.currentDir < 0 ? "NEUTRAL" : dirs[testJoy.currentDir]);
+            osToolHints(nullptr, "B:Exit", "C:Tab", "D:Reset");
         }
 
         checkScreenshot(fb);
@@ -1641,7 +1670,8 @@ void openToolsMenu() {
         // ══════════════════ GİRİŞ ══════════════════
         // C — sekme değiştir (metronomu durdur, tık karışmasın)
         if (input.c.pressed) {
-            tool = (tool + 1) % 3;
+            tool = (tool + 1) % TOOL_COUNT;
+            if (tool == TOOL_JOY) testJoy.init(joyCenterX, joyCenterY);
             metroRun = false; osBuzzerOff();
             playSound(NOTE_A4, 25);
         }
@@ -1665,7 +1695,7 @@ void openToolsMenu() {
                     timerRun = true;
                 }
                 playSound(NOTE_D5, 30);
-            } else { // METRO
+            } else if (tool == TOOL_METRO) {
                 metroRun = !metroRun;
                 if (metroRun) { beatIdx = 0; nextBeat = now; }  // hemen ilk vuruş
                 else osBuzzerOff();
@@ -1685,6 +1715,8 @@ void openToolsMenu() {
                 metroRun = false; osBuzzerOff();
                 bpm = 120;
                 playSound(NOTE_F4, 25);
+            } else if (tool == TOOL_JOY) {
+                testJoy.init(joyCenterX, joyCenterY);
             }
         }
 

@@ -45,6 +45,7 @@ uint8_t animCount = 0;
 uint8_t pendingGrid[BOARD_N][BOARD_N];   // animasyon bitince uygulanacak tahta
 int pendingGain = 0;
 unsigned long animStartMs = 0;
+int bufferedDir = -1; // Animasyon sirasindaki son yon kenari; tek hamle saklanir.
 
 // ============ Juice State ============
 unsigned long mergeMs[BOARD_N][BOARD_N];  // birlesme pop baslangici
@@ -94,6 +95,7 @@ void saveBestIfRecord() {
 }
 
 void enterGameMenu() {
+    bufferedDir = -1;
     saveBestIfRecord();
     state = ST_MENU;
     while (!digitalRead(BTN_B)) delay(10);
@@ -144,6 +146,7 @@ void resetGame() {
     board.spawn(r, c); spawnMs[r][c] = millis();
 
     joystick.reset();
+    bufferedDir = -1;
     lastFrameDir = -1;
     state = ST_PLAYING;
 }
@@ -327,6 +330,7 @@ void loop() {
     int dir = joystick.currentDir;
     bool dirEdge = (dir != -1 && dir != lastFrameDir);
     lastFrameDir = dir;
+    if (state == ST_ANIM && dirEdge) bufferedDir = dir;
 
     // ---- Butonlar: kenar tespiti ----
     int btnA = digitalRead(BTN_A);
@@ -378,6 +382,10 @@ void loop() {
             float t = (float)(now - animStartMs) / (float)ANIM_MS;
             if (t >= 1.0f) {
                 finalizeMove();
+                // Kazanma/kaybetme ekranina eski bir hamle tasima.
+                int nextDir = bufferedDir;
+                bufferedDir = -1;
+                if (state == ST_PLAYING && nextDir != -1) startMove(nextDir);
                 drawScene(now);
                 if (state == ST_WIN || state == ST_GAMEOVER) break; // overlay asagida cizilir
             } else {

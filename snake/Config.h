@@ -224,21 +224,5 @@ constexpr int PAUSE_MENU_Y    = 78;
 enum GameState { MENU, PLAYING, GAMEOVER, PAUSE };
 enum FoodType  { FOOD_NORMAL, FOOD_GOLD, FOOD_POISON, FOOD_GHOST, FOOD_MAGNET };
 
-// ============ Joystick Advanced Processing ============
-// 1. Radial deadzone — Pythagorean magnitude (circular, not square)
-constexpr int JOY_DEADZONE_RADIUS = 350;
-
-// 2. Dynamic EMA alpha — adaptive smoothing
-constexpr float EMA_ALPHA_MIN     = 0.10f;  // stable: heavy jitter suppression
-constexpr float EMA_ALPHA_MAX     = 1.00f;  // flick:  instant response (zero lag)
-constexpr int   FLICK_THRESHOLD   = 350;    // raw-EMA delta above this = full flick
-
-// 3. Octagonal gating — atan2() 4 equal angular cones
-constexpr float CONE_HALF_ANGLE   = 45.0f;  // each cone = 90 degrees (half = 45)
-constexpr float CONE_DEAD_DEG     = 5.0f;   // angular hysteresis at cone boundaries
-constexpr unsigned long DIR_COOLDOWN_MS = 60;  // min time between direction changes
-
-// 4. Auto-center drift calibration — silent background recalibration
-constexpr unsigned long AUTO_CAL_IDLE_MS    = 5000;  // idle time before auto-cal starts
-constexpr unsigned long AUTO_CAL_INTERVAL_MS = 500;  // drift step interval
-constexpr int AUTO_CAL_MAX_DRIFT  = 200;    // max center drift from original (safety)
+// Joystick processing is configured in ../SharedJoystick.h (JoySettings).
+// Direction IDs above and the snake's turn queue remain game-specific.

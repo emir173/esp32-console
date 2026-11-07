@@ -30,16 +30,16 @@ This project is a handheld console developed from scratch using the ESP32-S3 mic
 - **Dual Display:** 
   - *Main Screen:* 160x128 Color TFT (SPI). Handles the main game rendering and UI.
   - *Secondary Screen:* 128x64 OLED (I2C). Located at the top of the device; displays system status and high scores.
-- **Memory:** 16MB Flash + 8MB PSRAM OPI. Massive memory bandwidth ensures a stutter-free experience.
-- **Audio & Controls:** 8-bit buzzer and an analog joystick (with hardware deadzone filtering).
+- **Memory:** 16MB Flash + 8MB PSRAM OPI. Framebuffers and game data use SRAM and PSRAM.
+- **Audio & Controls:** Passive buzzer, an analog joystick with software filtering, four buttons (A/B/C/D) and a joystick switch.
 - **Storage:** Micro SD Card integration for game assets.
 
 ---
 
 ## Software Architecture (E-OS)
-- **FreeRTOS:** One processor core (Core 0) handles the game logic, while the other core (Core 1) is entirely dedicated to screen rendering.
+- **FreeRTOS:** Task placement varies by game. DOOM runs its engine on Core 0 and TFT/OLED display tasks on Core 1.
 - **Carousel UI:** Features an animated, rotating carousel menu design for navigating between games.
-- **Hardware Pause:** Thanks to RTOS task management, games can be paused instantly at the hardware level.
+- **In-Game Pause:** Each game manages its pause state; follow its control hints.
 
 ---
 
@@ -110,37 +110,40 @@ All games are heavily optimized for the device's resolution and hardware limits.
 </table>
 
 
-## 3 Apps
+## 4 Apps
+
+The APPS row contains SETTINGS, FLIGHT, TOOLS and DRAW. SETTINGS, TOOLS and DRAW run inside the launcher; only FLIGHT has a separate binary.
 
 <table>
+  <tr><td colspan="2"><b>SETTINGS:</b> Launcher settings for OFF/LOW/HIGH sound, the FPS overlay and high-score reset. A saves, B cancels.</td></tr>
   <tr>
     <td width="200" align="center"><img src="docs/screenshots/Flight/F2_gif.gif" width="180" style="border-radius: 6px;"></td>
     <td valign="middle"><b>FLIGHT TRACKER:</b> Near real-time flight tracking system. Track planes using the OpenSky Network API.</td>
   </tr>
   <tr>
     <td width="200" align="center"><img src="docs/screenshots/Tools/T1.png" width="180" style="border-radius: 6px;"></td>
-    <td valign="middle"><b>TOOLS:</b> A basic hardware tool containing a stopwatch and a metronome.</td>
+    <td valign="middle"><b>TOOLS:</b> Four tabs: stopwatch, countdown timer with alarm, metronome and joystick diagnostics (RAW/CTR/EMA/DIR). C switches tabs, B exits; D resets the joystick test without changing saved calibration.</td>
   </tr>
   <tr>
     <td width="200" align="center"><img src="docs/screenshots/Draw/D2_gif.gif" width="180" style="border-radius: 6px;"></td>
-    <td valign="middle"><b>DRAW (ETCH-A-SKETCH):</b> Classic Etch-a-Sketch style drawing app. Change modes and draw in color.</td>
+    <td valign="middle"><b>DRAW:</b> 40×28 pixel canvas with eight colors and an OLED control HUD. Joystick moves, A draws, D erases, C changes color, joystick click clears and B exits. Drawings stay in memory until power-off; no SD saving.</td>
   </tr>
 </table>
 
 ## Operating System (E-OS Launcher)
 The **E-OS Launcher** acts as the main OS, providing a fluid, rotating (carousel) main menu interface hosting all games.
 
-- **Hardware Pause:** Instantly suspend the active RTOS task by pressing the joystick button in any game.
+- **In-Game Pause:** Each game manages its pause state; follow its control hints.
 - **Double-Buffered UI:** Rotating carousel menu runs completely tear-free, offering smartphone-like smooth transitions.
 - **OTA Bootloader:** Reads binaries from SD card and writes to flash. Reboot state is remembered via RTC magic values.
-- **Hardware Sound Control:** Mute, lower (LOW), or play games at full volume (HIGH) globally via the Settings menu.
+- **Software Sound Control:** Mute, lower (LOW), or play games at full volume (HIGH) globally via the Settings menu.
 - **Live FPS Overlay:** Real-time frame rate (FPS) overlay available for developers on all games.
-- **Asynchronous Dual-Core:** Core 0 strictly handles background tasks and game logic, while Core 1 is dedicated to drawing graphics.
+- **Dual-Core Example:** DOOM uses separate engine and display tasks with triple buffering. Other games use their own rendering loops.
 
 ---
 
 ## Screenshot System (Over USB)
-Screenshots and GIFs are captured **over the USB serial connection**. The asynchronous `FrameDumper` streams the framebuffer to the PC while the game keeps running at 60 FPS. 
+Screenshots and GIFs are captured **over the USB serial connection**. The asynchronous `FrameDumper` streams the framebuffer to the PC while the game continues running; frame rate depends on the game and capture load. 
 To process and save this data as PNGs or GIFs on your computer, the Python tools (`capture.py`, `capture_gif.py`, etc.) located in the `tools/` directory are used.
 
 ---
@@ -166,6 +169,12 @@ To process and save this data as PNGs or GIFs on your computer, the Python tools
    - Partition Scheme: **Custom** (partitions.csv)
 4. **Compilation:** Each game is compiled as a separate `.ino` file in its own folder. `launcher.ino` is the main OS.
 
+### Circuit Schematic
+
+<div align="center">
+  <img src="docs/images/schematic.png" alt="E-OS Circuit Schematic" width="100%" style="border-radius: 8px;"/>
+</div>
+
 ### Pin Configuration
 
 | Pin | Function |
@@ -183,8 +192,8 @@ To process and save this data as PNGs or GIFs on your computer, the Python tools
 | 18 | Joystick SW |
 | 3 | Button A |
 | 21 | Button B |
-| 4 | Button C |
-| 6 | Button D |
+| 6 | Button C |
+| 4 | Button D |
 | 5 | Buzzer |
 
 ---

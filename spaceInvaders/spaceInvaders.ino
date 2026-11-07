@@ -420,6 +420,8 @@ void loop() {
 
         case PLAYING: {
             if (pressJoy) { enterPause(); break; }
+            // Keep analog movement independent of four-way gating/EMA.
+            // SharedJoystick supplies the drift-adjusted center only.
             float rawJoyX = (float)analogRead(JOY_X);
             player.move(rawJoyX, joystick.centerX, dt);
 

@@ -8,6 +8,7 @@
 
 #include "Config.h"
 #include "Renderer.h"
+#include "Input.h"
 #include "Player.h"
 #include "Enemies.h"
 
@@ -180,6 +181,7 @@ void setGameState(GameState state) {
         fb_ready = -1;
         xSemaphoreGive(fb_swap_mutex);
     }
+    blockHeldDoomButtons();
     gameState.store(state);
     xSemaphoreGive(displayMutex);
 }
@@ -377,6 +379,7 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
     bool joySw_prev = true;
     for (;;) {
         uint32_t current_ms = millis();
+        if (gameState != STATE_PLAYING) joySw_prev = true;
 
         // ==========================================
         // DOOM İÇ MENÜSÜ (STATE_MENU)
@@ -444,7 +447,7 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
                     }
                 }
 
-                if (!digitalRead(BTN_A)) {
+                if (!doomButtonReleased(BTN_A)) {
                     playSound(NOTE_E5, 50);
                     delay(200);
                     if (menuSelection == 0) {
@@ -458,13 +461,14 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
                         setGameState(STATE_PLAYING);
                         menuDrawn = false;
                     } else {
+                        blockHeldDoomButtons();
                         inLevelSelect = true;
                         levelSelectIdx = 0;
                         menuDrawn = false;
                     }
                 }
 
-                else if (!digitalRead(BTN_B)) {
+                else if (!doomButtonReleased(BTN_B)) {
                     playSound(NOTE_G4, 50);
                     delay(200);
                     returnToOS();
@@ -540,7 +544,7 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
                     tft.print(levels[i].name);
                 }
 
-                if (!digitalRead(BTN_A)) {
+                if (!doomButtonReleased(BTN_A)) {
                     playSound(NOTE_E5, 50);
                     delay(200);
                     currentLevel = levelSelectIdx + 1;
@@ -554,9 +558,10 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
                     menuDrawn = false;
                     inLevelSelect = false;
                 }
-                else if (!digitalRead(BTN_B)) {
+                else if (!doomButtonReleased(BTN_B)) {
                     playSound(NOTE_G4, 50);
                     delay(200);
+                    blockHeldDoomButtons();
                     inLevelSelect = false;
                     menuDrawn = false;
                 }
@@ -578,19 +583,19 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
                 menuDrawn = true;
             }
 
-            if (!digitalRead(BTN_A)) {
+            if (!doomButtonReleased(BTN_A)) {
                 playSound(NOTE_D5, 40);
                 delay(200);
                 setGameState(STATE_PLAYING);
                 lastFrame = millis();
             }
-            else if (!digitalRead(BTN_B)) {
+            else if (!doomButtonReleased(BTN_B)) {
                 playSound(NOTE_G4, 50);
                 delay(200);
                 setGameState(STATE_MENU);
                 menuDrawn = false;
             }
-            else if (!digitalRead(BTN_C)) {
+            else if (!doomButtonReleased(BTN_C)) {
                 playSound(NOTE_G4, 50);
                 delay(200);
                 returnToOS();
@@ -614,7 +619,7 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
 
         xSemaphoreTake(gameMutex, portMAX_DELAY);
 
-        bool joySw_curr = digitalRead(JOY_SW);
+        bool joySw_curr = doomButtonReleased(JOY_SW);
         if (joySw_prev && !joySw_curr) {
             menuDrawn = false;
             joySw_prev = joySw_curr;
@@ -664,7 +669,7 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
             while (!digitalRead(BTN_A) || !digitalRead(BTN_B) || !digitalRead(BTN_C)) { vTaskDelay(pdMS_TO_TICKS(50)); }
 
             while (1) {
-                if (!digitalRead(BTN_A)) {          // [A] Play Again → ayni seviyeyi bastan
+                if (!doomButtonReleased(BTN_A)) {          // [A] Play Again → ayni seviyeyi bastan
                     playSound(NOTE_D5, 50);
                     delay(300);
                     hp = 100; ammo = 75; armor = 0; hasKey = false; weaponType = 0;
@@ -676,14 +681,14 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
                     menuDrawn = false;
                     break;
                 }
-                if (!digitalRead(BTN_B)) {          // [B] Game Menu
+                if (!doomButtonReleased(BTN_B)) {          // [B] Game Menu
                     playSound(NOTE_G4, 50);
                     delay(200);
                     setGameState(STATE_MENU);
                     menuDrawn = false;
                     break;
                 }
-                if (!digitalRead(BTN_C)) {          // [C] OS Menu → launcher'a don
+                if (!doomButtonReleased(BTN_C)) {          // [C] OS Menu → launcher'a don
                     playSound(NOTE_G4, 50);
                     delay(200);
                     returnToOS();
@@ -818,7 +823,7 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
             while (!digitalRead(BTN_A) || !digitalRead(BTN_B) || !digitalRead(BTN_C)) { vTaskDelay(pdMS_TO_TICKS(50)); }
 
             while (1) {
-                if (!digitalRead(BTN_A)) {
+                if (!doomButtonReleased(BTN_A)) {
                     playSound(NOTE_D5, 50);
                     delay(200);
                     if (victory) {      // [A] Play Again → NEW GAME gibi baştan
@@ -836,14 +841,14 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
                     menuDrawn = false;
                     break;
                 }
-                if (!digitalRead(BTN_B)) {
+                if (!doomButtonReleased(BTN_B)) {
                     playSound(NOTE_G4, 50);
                     delay(200);
                     setGameState(STATE_MENU);
                     menuDrawn = false;
                     break;
                 }
-                if (!digitalRead(BTN_C)) {   // [C] OS Menu → launcher
+                if (!doomButtonReleased(BTN_C)) {   // [C] OS Menu → launcher
                     returnToOS();
                 }
                 vTaskDelay(pdMS_TO_TICKS(100));

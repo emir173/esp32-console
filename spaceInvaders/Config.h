@@ -51,7 +51,7 @@ constexpr float STAR_NEAR_SPD = 72.0f;
 constexpr int MAX_PARTICLES = 50;
 
 // ============ Oyun Ayarlari ============
-constexpr int   DEADZONE       = 300;
+constexpr int   DEADZONE       = 300; // Raw analog X movement only (Player::move).
 constexpr int   HUD_H          = 10;
 constexpr int   START_LIVES    = 3;
 constexpr int   INVINCIBLE_MS  = 1500;
@@ -62,19 +62,11 @@ constexpr char HIGH_SCORE_KEY[] = "hs_space"; // NVS keys must fit in 15 charact
 constexpr float SHAKE_DECAY    = 0.85f;
 constexpr int   FLASH_DURATION_MS = 100;
 
-// ============ Joystick Advanced Processing ============
-constexpr int   JOY_DEADZONE_RADIUS    = 500;
-constexpr float EMA_ALPHA_MIN          = 0.10f;
-constexpr float EMA_ALPHA_MAX          = 1.00f;
-constexpr int   FLICK_THRESHOLD        = 350;
-constexpr float CONE_HALF_ANGLE        = 45.0f;
-constexpr float CONE_DEAD_DEG          = 5.0f;
-constexpr unsigned long DIR_COOLDOWN_MS      = 60;
-constexpr unsigned long AUTO_CAL_IDLE_MS     = 5000;
-constexpr unsigned long AUTO_CAL_INTERVAL_MS = 500;
-constexpr int   AUTO_CAL_MAX_DRIFT     = 200;
+// Shared center tracking is configured in ../SharedJoystick.h (JoySettings).
+// Player::move keeps its raw analog speed curve and the DEADZONE above;
+// four-way gating and EMA do not drive the ship's movement.
 
-// ============ Yon Sabitleri (Joystick.h ile uyumlu) ============
+// ============ Yon Sabitleri (SharedJoystick.h ile uyumlu) ============
 constexpr int DIR_UP    = 0;
 constexpr int DIR_RIGHT = 1;
 constexpr int DIR_DOWN  = 2;

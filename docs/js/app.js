@@ -5,8 +5,8 @@ const pins = [
   { id:'oled',  x:110, y:280, label:'OLED I²C',     detail:'SDA=8 · SCL=9' },
   { id:'joy',   x:650, y:280, label:'JOYSTICK',     detail:'VRX=GPIO1 · VRY=GPIO2 · SW=GPIO18' },
   { id:'btnab', x:160, y:160, label:'BUTON A/B',    detail:'BTN_A=GPIO3 · BTN_B=GPIO21' },
-  { id:'btncd', x:600, y:160, label:'BUTON C/D',    detail:'BTN_C=GPIO4 · BTN_D=GPIO6' },
-  { id:'buzz',  x:380, y:280, label:'BUZZER',       detail:'GPIO16' },
+  { id:'btncd', x:600, y:160, label:'BUTON C/D',    detail:'BTN_C=GPIO6 · BTN_D=GPIO4' },
+  { id:'buzz',  x:380, y:280, label:'BUZZER',       detail:'GPIO5' },
 ];
 
 const linesG = document.getElementById('schemLines');

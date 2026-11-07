@@ -5,13 +5,14 @@
 // ============================================================
 
 #include "Config.h"
+#include "Input.h"
 
 // ════════════════════════════════════════════════════════════
 //  updateShieldState — Kalkan durumunu ve parry penceresini
 //  günceller. BTN_D algılama + kalkan cooldown yönetimi.
 // ════════════════════════════════════════════════════════════
 inline void updateShieldState(uint32_t now) {
-    bool currentShieldState = !digitalRead(BTN_D);
+    bool currentShieldState = !doomButtonReleased(BTN_D);
     if (currentShieldState && !lastShieldState && (now - shieldStartTime > 500))
         shieldStartTime = now;
     lastShieldState = currentShieldState;
@@ -56,7 +57,7 @@ inline void updateMovement(float dt) {
 //  gizli duvar, yakın dövüş. 300ms cooldown.
 // ════════════════════════════════════════════════════════════
 inline void handleUseAction(uint32_t now, float dt) {
-    if (digitalRead(BTN_B) || (now - sonKullanma <= 300)) return;
+    if (doomButtonReleased(BTN_B) || (now - sonKullanma <= 300)) return;
 
     bool kapiAcildi = false;
     for (float d = 0.1f; d <= 2.0f; d += 0.2f) {
@@ -148,96 +149,78 @@ inline void handleUseAction(uint32_t now, float dt) {
 //  0=tabanca ↔ 1=pompalı (edge detection ile)
 // ════════════════════════════════════════════════════════════
 inline void handleWeaponSwitch(uint32_t now) {
-    static bool btnC_prev = true;
-    bool btnC_curr = digitalRead(BTN_C);
-    if (btnC_prev && !btnC_curr) {
+    bool btnC_curr = doomButtonReleased(BTN_C);
+    if (doomWeaponButtonWasReleased && !btnC_curr) {
         weaponType = (weaponType + 1) % 2;
         if (weaponType == 1) { playSound(NOTE_A4, 40); }
         else                 { playSound(NOTE_E4, 40); }
     }
-    btnC_prev = btnC_curr;
+    doomWeaponButtonWasReleased = btnC_curr;
 }
 
 // ════════════════════════════════════════════════════════════
 //  handleShooting — BTN_A: Tabanca (tek, hızlı, 20 hasar)
 //  veya Pompalı (saçma, yavaş, 45 hasar, çok hedefli).
 // ════════════════════════════════════════════════════════════
-inline void handleShooting(uint32_t now) {
-    bool btnA_curr = !digitalRead(BTN_A);
-    if (!btnA_curr || lastShieldState || (now - meleeTimer < 300)) return;
-
-    // --- TABANCA ---
-    if (weaponType == 0 && ammo > 0 && now - fireT > 250) {
-        ammo--;
-        playSound(NOTE_E4, 50);
-        fireT = now;
-        for (int i = 0; i < NUM_SPRITES; i++) {
-            if (isAliveTarget(sprites[i]) &&
-                (isMonsterType(sprites[i].type) || sprites[i].type == ST_BARREL)) {
-                float dx = sprites[i].x - px, dy = sprites[i].y - py, dist = sqrt(dx * dx + dy * dy);
-                if (dist < 0.001f) continue;
-                float ang = atan2(dy, dx) - atan2(dirY, dirX);
-                while (ang > PI) ang -= 2 * PI;
-                while (ang < -PI) ang += 2 * PI;
-                if (checkLOS(px, py, dx, dy, dist) && abs(ang) < 0.2f && dist < 8.0f) {
-                    if (sprites[i].type == ST_BARREL) {
-                        explodeBarrel(i, now);
-                    } else {
-                        sprites[i].hp -= 20;
-                        if (sprites[i].hp <= 0) {
-                            sprites[i].animState = ANIM_DYING;
-                            armor += (sprites[i].type == ST_BARON ? 30 : 15);
-                            if (armor > 100) armor = 100;
-                            playSound(NOTE_B3, 80);
-                        } else {
-                            sprites[i].animState = ANIM_HIT;
-                            playSound(NOTE_E4, 40);
-                        }
-                        sprites[i].animFrame = 0;
-                        sprites[i].animTimer = now;
-                    }
-                    break;
-                }
-            }
+// Hedefleri once mesafeye gore sirala; dizi sirasi atisin sonucunu belirlemesin.
+inline int collectShotTargets(float range, float halfAngle, int* order) {
+    float distances[NUM_SPRITES];
+    int count = 0;
+    float facing = atan2f(dirY, dirX);
+    for (int i = 0; i < NUM_SPRITES; ++i) {
+        if (!isAliveTarget(sprites[i]) ||
+            !(isMonsterType(sprites[i].type) || sprites[i].type == ST_BARREL)) continue;
+        float dx = sprites[i].x - px, dy = sprites[i].y - py;
+        float dist = sqrtf(dx * dx + dy * dy);
+        if (dist < 0.001f || dist >= range) continue;
+        float angle = atan2f(dy, dx) - facing;
+        while (angle > PI) angle -= 2 * PI;
+        while (angle < -PI) angle += 2 * PI;
+        if (fabsf(angle) >= halfAngle || !checkLOS(px, py, dx, dy, dist)) continue;
+        int j = count;
+        while (j > 0 && distances[j - 1] > dist) {
+            distances[j] = distances[j - 1];
+            order[j] = order[j - 1];
+            --j;
         }
+        distances[j] = dist;
+        order[j] = i;
+        ++count;
     }
-    // --- POMPALI ---
-    else if (weaponType == 1 && ammo > 0 && now - fireT > 600) {
-        int cost = ammo >= 3 ? 3 : ammo;
-        ammo -= cost;
-        playSound(NOTE_E3, 100);
-        fireT = now;
-        int hits = 0;
-        for (int i = 0; i < NUM_SPRITES; i++) {
-            if (isAliveTarget(sprites[i]) &&
-                (isMonsterType(sprites[i].type) || sprites[i].type == ST_BARREL)) {
-                float dx = sprites[i].x - px, dy = sprites[i].y - py, dist = sqrt(dx * dx + dy * dy);
-                if (dist < 0.001f) continue;
-                float ang = atan2(dy, dx) - atan2(dirY, dirX);
-                while (ang > PI) ang -= 2 * PI;
-                while (ang < -PI) ang += 2 * PI;
-                if (checkLOS(px, py, dx, dy, dist) && abs(ang) < 0.5f && dist < 4.5f) {
-                    if (sprites[i].type == ST_BARREL) {
-                        explodeBarrel(i, now);
-                    } else {
-                        sprites[i].hp -= 45;
-                        if (sprites[i].hp <= 0) {
-                            sprites[i].animState = ANIM_DYING;
-                            armor += (sprites[i].type == ST_BARON ? 30 : 15);
-                            if (armor > 100) armor = 100;
-                            playSound(NOTE_B3, 80);
-                        } else {
-                            sprites[i].animState = ANIM_HIT;
-                            playSound(NOTE_E4, 40);
-                        }
-                        sprites[i].animFrame = 0;
-                        sprites[i].animTimer = now;
-                    }
-                    hits++;
-                    if (hits >= 3) break;
-                }
+    return count;
+}
+
+inline void handleShooting(uint32_t now) {
+    if (doomButtonReleased(BTN_A) || lastShieldState || now - meleeTimer < 300 || ammo <= 0) return;
+    bool shotgun = weaponType == 1;
+    if (now - fireT <= (shotgun ? 600u : 250u)) return;
+
+    ammo -= shotgun ? min(ammo, 3) : 1;
+    playSound(shotgun ? NOTE_E3 : NOTE_E4, shotgun ? 100 : 50);
+    fireT = now;
+    int order[NUM_SPRITES];
+    int count = collectShotTargets(shotgun ? 4.5f : 8.0f, shotgun ? 0.5f : 0.2f, order);
+    int hits = 0;
+    for (int n = 0; n < count && hits < (shotgun ? 3 : 1); ++n) {
+        int i = order[n];
+        // Onceki varilin zincirleme patlamasinda olen hedefi tekrar vurma.
+        if (!isAliveTarget(sprites[i])) continue;
+        if (sprites[i].type == ST_BARREL) {
+            explodeBarrel(i, now);
+        } else {
+            sprites[i].hp -= shotgun ? 45 : 20;
+            if (sprites[i].hp <= 0) {
+                sprites[i].animState = ANIM_DYING;
+                armor = min(100, armor + (sprites[i].type == ST_BARON ? 30 : 15));
+                playSound(NOTE_B3, 80);
+            } else {
+                sprites[i].animState = ANIM_HIT;
+                playSound(NOTE_E4, 40);
             }
+            sprites[i].animFrame = 0;
+            sprites[i].animTimer = now;
         }
+        ++hits;
     }
 }
 
