@@ -277,6 +277,21 @@ const gamesData = [
 const appsData = [
   {
     "id": "01",
+    "name": "SETTINGS",
+    "desc_en": "Launcher settings for OFF/LOW/HIGH sound volume, live FPS overlay and high-score reset.",
+    "tags": [
+      {
+        "class": "game-tag tag-core",
+        "text": "APP"
+      }
+    ],
+    "gallery": [
+      "screenshots/Settings/S1.png"
+    ],
+    "desc_tr": "OFF/LOW/HIGH ses seviyesi, canlı FPS göstergesi ve rekor sıfırlama için launcher ayarları."
+  },
+  {
+    "id": "02",
     "name": "FLIGHT TRACKER",
     "desc_en": "Near real-time flight tracking system. Track planes using the OpenSky Network API.",
     "tags": [
@@ -292,9 +307,9 @@ const appsData = [
     "desc_tr": "Yakın zamanlı uçuş takip sistemi. OpenSky Network API kullanarak uçakları izleyin."
   },
   {
-    "id": "02",
+    "id": "03",
     "name": "TOOLS",
-    "desc_en": "A basic hardware tool containing a stopwatch and a metronome.",
+    "desc_en": "Four tabs: stopwatch, countdown timer with alarm, metronome and joystick diagnostics.",
     "tags": [
       {
         "class": "game-tag tag-core",
@@ -306,10 +321,10 @@ const appsData = [
       "screenshots/Tools/T2.png",
       "screenshots/Tools/T3.png"
     ],
-    "desc_tr": "Kronometre ve metronom içeren temel bir araç uygulaması."
+    "desc_tr": "Dört sekme: kronometre, alarmlı geri sayım, metronom ve joystick tanı ekranı."
   },
   {
-    "id": "03",
+    "id": "04",
     "name": "DRAW (ETCH-A-SKETCH)",
     "desc_en": "Classic Etch-a-Sketch style drawing app. Change modes and draw in color.",
     "tags": [

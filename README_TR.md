@@ -115,7 +115,10 @@ Tüm oyunlar cihazın çözünürlüğüne ve donanım limitlerine göre optimiz
 APPS satırında SETTINGS, FLIGHT, TOOLS ve DRAW bulunur. SETTINGS, TOOLS ve DRAW launcher içinde çalışır; yalnızca FLIGHT ayrı binary kullanır.
 
 <table>
-  <tr><td colspan="2"><b>SETTINGS:</b> OFF/LOW/HIGH ses, FPS göstergesi ve rekor sıfırlama için launcher ayarları. A kaydeder, B iptal eder.</td></tr>
+  <tr>
+    <td width="200" align="center"><img src="docs/screenshots/Settings/S1.png" width="180" style="border-radius: 6px;"></td>
+    <td valign="middle"><b>SETTINGS:</b> OFF/LOW/HIGH ses, FPS göstergesi ve rekor sıfırlama için launcher ayarları. A kaydeder, B iptal eder.</td>
+  </tr>
   <tr>
     <td width="200" align="center"><img src="docs/screenshots/Flight/F2_gif.gif" width="180" style="border-radius: 6px;"></td>
     <td valign="middle"><b>FLIGHT TRACKER:</b> Yakın zamanlı uçuş takip sistemi. OpenSky Network API kullanarak uçakları izleyin.</td>

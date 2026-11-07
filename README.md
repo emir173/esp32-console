@@ -115,7 +115,10 @@ All games are heavily optimized for the device's resolution and hardware limits.
 The APPS row contains SETTINGS, FLIGHT, TOOLS and DRAW. SETTINGS, TOOLS and DRAW run inside the launcher; only FLIGHT has a separate binary.
 
 <table>
-  <tr><td colspan="2"><b>SETTINGS:</b> Launcher settings for OFF/LOW/HIGH sound, the FPS overlay and high-score reset. A saves, B cancels.</td></tr>
+  <tr>
+    <td width="200" align="center"><img src="docs/screenshots/Settings/S1.png" width="180" style="border-radius: 6px;"></td>
+    <td valign="middle"><b>SETTINGS:</b> Launcher settings for OFF/LOW/HIGH sound, the FPS overlay and high-score reset. A saves, B cancels.</td>
+  </tr>
   <tr>
     <td width="200" align="center"><img src="docs/screenshots/Flight/F2_gif.gif" width="180" style="border-radius: 6px;"></td>
     <td valign="middle"><b>FLIGHT TRACKER:</b> Near real-time flight tracking system. Track planes using the OpenSky Network API.</td>
