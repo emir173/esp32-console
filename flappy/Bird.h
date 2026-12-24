@@ -69,6 +69,10 @@ struct Bird {
     void dieFall(float dt) {
         vel += GRAVITY * dt;
         y += vel * dt;
+        if (y < BIRD_R) {
+            y = BIRD_R;
+            if (vel < 0) vel = 0;
+        }
         angle = BIRD_MAX_ANGLE;
         if (y + BIRD_R > GROUND_Y) {
             y = GROUND_Y - BIRD_R;

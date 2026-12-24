@@ -5,7 +5,7 @@
 //
 //  Kontroller:
 //    JOY_X  -> Direksiyon
-//    BTN_A  -> Gaz
+//    BTN_A  -> Gaz (joystick ileri de gazdir)
 //    BTN_B  -> Fren / OS Menu
 //    JOY_SW -> Pause
 //    Buzzer -> Motor sesi + efektler
@@ -47,13 +47,26 @@ Checkpoint checkpoints[NUM_CHECKPOINTS];
 // ============ Ses ============
 bool soundEnabled = true;
 
+uint32_t sfxUntil = 0;          // Sureli efektin bitisi (0 = efekt yok)
+uint32_t lastCrashSfxMs = 0;
+
 void playSound(uint16_t freq, uint32_t dur) {
     osPlaySound(freq, dur, soundEnabled);
+    if (soundEnabled) {
+        sfxUntil = millis() + dur;
+        if (sfxUntil == 0) sfxUntil = 1;
+    }
+}
+
+bool sfxActive() {
+    return sfxUntil != 0 && (int32_t)(sfxUntil - millis()) > 0;
 }
 
 void returnToOS() {
+    sfxUntil = 0;
     osBuzzerOff();
     osReturnToOS(tft, soundEnabled);
+    canvas.pushSprite(0, 0);   // Buraya donulduyse OS acilamadi: hata yazisi yerine ekran geri gelsin
 }
 
 // ============ Oyun Durumu ============
@@ -66,14 +79,26 @@ int aiLap[NUM_AI] = {0, 0};
 int playerNextCP = 1;
 int playerLap = 0;
 
+#ifdef EOS_TEST
+// Cihaz testi (tests/cihaz): "durum" komutuna yaris bilgileri
+void eosTestDurum(Print& p) {
+    p.printf(" oyun=%d x=%.2f y=%.2f aci=%.3f hiz=%.1f tur=%d cp=%d",
+             (int)state, player.x, player.y, player.angle, player.speed, playerLap, playerNextCP);
+}
+#endif
+
 // ============ Zamanlama ============
 uint32_t lastFrameMs = 0;
 uint32_t animTick = 0;
+float roadPhase = 0.0f;         // Yol seridi fazi (katedilen yola bagli)
 uint32_t stateTimer = 0;
 uint32_t pauseStartTime = 0;
 int countdownVal = 3;
 uint32_t lapStartTime = 0;
 uint32_t lastLapTime = 0;
+uint32_t raceTime = 0;          // Biten turlarin toplami (FINISH ekrani)
+bool cpMissed = false;          // Siradaki checkpoint kacirildi, uyari gosteriliyor
+uint32_t wrongWaySince = 0;     // Ters yonde gidisin basladigi an (0 = dogru yon)
 uint32_t bestLapTime = 0;       // 0 = kayıt yok (ms cinsinden en iyi tur)
 bool newRecord = false;         // Yarışta yeni rekor kırıldı mı (RESULT ekranı vurgusu)
 
@@ -92,10 +117,13 @@ Mode7Button buttonA, buttonB, buttonC, buttonJoy;
 
 void showTitle() {
     osBuzzerOff();
+    sfxUntil = 0;
     state = ST_TITLE;
     drawTitleScreen(canvas, bestLapTime);
     checkScreenshot(canvas);
     canvas.pushSprite(0, 0);
+    oled.clearBuffer();
+    oled.sendBuffer();
 }
 
 void startRace(uint32_t now) {
@@ -103,17 +131,26 @@ void startRace(uint32_t now) {
     playerLap = 0;
     playerNextCP = 1;
     lastLapTime = 0;
+    raceTime = 0;
+    cpMissed = false;
+    wrongWaySince = 0;
     newRecord = false;
     radarTick = 0;
+    roadPhase = 0.0f;
     for (int i = 0; i < NUM_AI; ++i) {
         aiCars[i] = {player.x - 8.0f * (i + 1), player.y + i, 0.0f, 0.0f};
         aiLap[i] = 0;
         aiCheckpoint[i] = 1;
     }
+    // Menunun bos donguleri yarisin ilk FPS degerine karismasin
+    fpsFrameCount = 0;
+    fpsStartTime = now;
+    currentFPS = 0;
     countdownVal = 3;
     stateTimer = now;
     state = ST_COUNTDOWN;
     playSound(NOTE_E5, 50);
+    drawRadar(oled, player, aiCars, playerLap, aiLap, true);
 }
 
 void resumeRace(uint32_t now) {
@@ -128,8 +165,9 @@ void finishRace(uint32_t now) {
     state = ST_FINISH;
     stateTimer = now;
     osBuzzerOff();
+    sfxUntil = 0;
     int pos = racePosition(player, playerLap, playerNextCP, aiCars, aiLap, aiCheckpoint);
-    drawFinishScreen(canvas, pos, bestLapTime, newRecord);
+    drawFinishScreen(canvas, pos, raceTime, bestLapTime, newRecord);
     checkScreenshot(canvas);
     canvas.pushSprite(0, 0);
     playSound(NOTE_C5, 50);
@@ -273,9 +311,8 @@ void setup() {
         return;
     }
 
-    // 11) Joystick kalibrasyon
+    // 11) Joystick kalibrasyon: kol birakilana kadar bekle
     bool warn = false;
-    uint32_t calibrationStart = millis();
     while (analogRead(JOY_X) < 1400 || analogRead(JOY_X) > 2600 ||
            analogRead(JOY_Y) < 1400 || analogRead(JOY_Y) > 2600) {
         if (!warn) {
@@ -285,15 +322,9 @@ void setup() {
             warn = true;
         }
         delay(50);
-        if (millis() - calibrationStart >= 5000) break;
     }
     if (warn) { tft.fillScreen(TFT_BLACK); delay(300); }
-    if (analogRead(JOY_X) >= 1400 && analogRead(JOY_X) <= 2600 &&
-        analogRead(JOY_Y) >= 1400 && analogRead(JOY_Y) <= 2600) {
-        osCalibrateJoystick(joyCenterX, joyCenterY);
-    } else {
-        joyCenterX = joyCenterY = 2048;
-    }
+    osCalibrateJoystick(joyCenterX, joyCenterY);
 
     // 12) Rastgele tohum
     randomSeed(analogRead(JOY_Y) ^ (analogRead(JOY_X) << 8) ^ micros());
@@ -365,6 +396,7 @@ void loop() {
             state = ST_PAUSE;
             pauseStartTime = now;
             osBuzzerOff();
+            sfxUntil = 0;
             playSound(NOTE_G4, 40);
             drawPauseScreen(canvas);
             checkScreenshot(canvas);
@@ -406,9 +438,9 @@ void loop() {
             }
         }
 
-        renderMode7(fb, player, animTick);
+        renderMode7(fb, player, roadPhase);
         renderPosts(fb, player);
-        for (int i = 0; i < NUM_AI; i++) renderAICar(fb, aiCars[i], player, aiColors[i]);
+        renderAICars(fb, aiCars, player, aiColors);
         renderPlayerCar(fb, 0, false);
 
         canvas.setTextSize(2);
@@ -431,12 +463,14 @@ void loop() {
             if (jy < -0.3f) gas = true;
 
             updatePlayerPhysics(player, dt, gas, brake, jx);
-            updateMotorSound(player, gas, soundEnabled, animTick);
+            roadPhase = fmodf(roadPhase + player.speed * dt * 0.2f, 2.0f);
+            if (!sfxActive()) updateMotorSound(player, gas, soundEnabled, animTick);
 
             // Checkpoint kontrolu
             if (advanceCheckpoint(player, playerNextCP, playerLap)) {
                     lastLapTime = now - lapStartTime;
                     lapStartTime = now;
+                    raceTime += lastLapTime;
                     // 0 = kayıt yok → ilk tur her zaman rekor sayılır
                     if (bestLapTime == 0 || lastLapTime < bestLapTime) {
                         bestLapTime = lastLapTime;
@@ -452,25 +486,48 @@ void loop() {
             }
 
             // AI guncelle
-            for (int i = 0; i < NUM_AI; i++) updateAI(aiCars[i], aiCheckpoint[i], aiLap[i], dt, player);
+            for (int i = 0; i < NUM_AI; i++) updateAI(aiCars[i], aiCheckpoint[i], aiLap[i], dt, player, playerLap, playerNextCP, i);
 
             // Carpisma
             for (int i = 0; i < NUM_AI; i++) {
                 bool collisionSfx = false;
                 handlePlayerAICollision(player, aiCars[i], collisionSfx);
-                if (collisionSfx && radarTick % 4 == 0) playSound(NOTE_G3, 50);
+                if (collisionSfx && !sfxActive() && now - lastCrashSfxMs >= 200) {
+                    lastCrashSfxMs = now;
+                    playSound(NOTE_G3, 50);
+                }
             }
             player.x = constrain(player.x, 1.0f, (float)MAP_W - 2);
             player.y = constrain(player.y, 1.0f, (float)MAP_H - 2);
+
+            bool wrongWay = isWrongWay(player);
+            if (!wrongWay) wrongWaySince = 0;
+            else if (wrongWaySince == 0) wrongWaySince = now ? now : 1;
+            cpMissed = isCheckpointMissed(player, playerNextCP, wrongWay, cpMissed);
         }
 
-        renderMode7(fb, player, animTick);
+        renderMode7(fb, player, roadPhase);
         renderPosts(fb, player);
-        for (int i = 0; i < NUM_AI; i++) renderAICar(fb, aiCars[i], player, aiColors[i]);
+        renderAICars(fb, aiCars, player, aiColors);
         renderPlayerCar(fb, jx, btnB);
 
+        // GO yazisi yarisin ilk yarim saniyesinde gorunur (stateTimer = GO ani)
+        if (playerLap == 0 && now - stateTimer < 500) {
+            canvas.setTextSize(2);
+            canvas.setTextColor(TFT_YELLOW, TFT_BLACK);
+            canvas.setCursor(SW / 2 - 12, ROAD_H / 2 - 8);
+            canvas.print("GO");
+        }
+
+        if (cpMissed)
+            drawRaceWarning(canvas, "MISSED CHECKPOINT", wrongWaySince ? "KEEP GOING" : "TURN BACK");
+        else if (wrongWaySince && now - wrongWaySince >= 400)
+            drawRaceWarning(canvas, "WRONG WAY", nullptr);
+
+        // Biten turun suresi 2 sn durur, sonra yeni turun suresi akar
         drawHUD(canvas, player, playerLap, playerNextCP, aiCars, aiLap, aiCheckpoint,
-                lastLapTime, bestLapTime, currentFPS, showFps);
+                playerLap > 0 && now - lapStartTime < 2000 ? lastLapTime : now - lapStartTime,
+                bestLapTime, currentFPS, showFps);
         checkScreenshot(canvas);
         canvas.pushSprite(0, 0);
 
@@ -478,16 +535,21 @@ void loop() {
         break;
 
     case ST_FINISH:
+        checkScreenshot(canvas);
+        // Cizgide basilan gaz/fren sonuc ekranini gecmesin
+        if (now - stateTimer < 600) break;
         if (pressC) { returnToOS(); break; }
         if (pressB) { showTitle(); break; }
         if (pressA) { startRace(now); break; }
-        checkScreenshot(canvas);
         break;
 
     case ST_PAUSE:
         drawPauseScreen(canvas);
         checkScreenshot(canvas);
         canvas.pushSprite(0, 0);
+
+        // Pause ile birlikte basilan tus menu komutu sayilmasin
+        if (now - pauseStartTime < 150) break;
 
         if (pressA) {
             resumeRace(now);

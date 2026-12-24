@@ -51,6 +51,14 @@ inline void drawHUD() {
     for (int i = 0; i < lives; i++) {
         canvas.fillCircle(SCR_W - 10 - i * 8, 7, 3, COL_PAC);
     }
+
+    // HUD seridi dolu: FPS, tamamen duvar olan en alt satirin ortasinda
+    if (showFps) {
+        canvas.fillRect(60, SCR_H - TILE, 40, TILE, COL_BG);
+        canvas.setTextColor(COL_LIGHTGREY);
+        canvas.setCursor(62, SCR_H - TILE + 1);
+        canvas.printf("FPS:%d", currentFps);
+    }
 }
 
 // ============================================================

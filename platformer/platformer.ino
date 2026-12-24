@@ -48,9 +48,17 @@ int numEnemies = 0;
 // ============ Harita / Seviye ============
 uint8_t mapData[MAP_H][MAP_W];
 int curLevel = 0;
+int levelStartScore = 0, levelStartCoins = 0;
 
 // ============ Kamera ============
 int camX = 0;
+
+#ifdef EOS_TEST
+// Cihaz testi (tests/cihaz): "durum" komutuna oyuncu bilgileri
+void eosTestDurum(Print& p) {
+    p.printf(" oyun=%d x=%.1f y=%.1f yerde=%d can=%d", (int)state, plr.x, plr.y, (int)plr.grounded, plr.lives);
+}
+#endif
 
 // ============ Joystick ============
 int joyCenterX = 0, joyCenterY = 0;
@@ -199,6 +207,8 @@ void loop() {
     // --- JOY_SW: Pause toggle ---
     if (joyPressed && state == ST_PLAY) {
         state = ST_PAUSE;
+        stateTimer = now;
+        drawScene(); // Bölüm henüz hiç çizilmediyse kutunun altında eski ekran kalmasın.
         // The pause press belongs only to this transition.
         joyPressed = false;
         btnA_pressed = btnB_pressed = btnC_pressed = false;
@@ -260,17 +270,16 @@ void loop() {
         if (camX > MAP_W * TILE - SCR_W) camX = MAP_W * TILE - SCR_W;
 
         // --- Çizim ---
-        canvas.fillSprite(COL_SKY);
-        drawTiles();
-        drawEnemies();
-        drawPlayer();
-        drawHUD();
+        drawScene();
         checkScreenshot(canvas);
         canvas.pushSprite(0, 0);
         break;
 
     case ST_DEAD:
         if (now - stateTimer > 1000) {
+            // Altın/düşman geri geliyor; bu bölümün puanı da geri alınır
+            plr.score = levelStartScore;
+            plr.coins = levelStartCoins;
             loadLevel(curLevel);
             state = ST_PLAY;
             break;
@@ -280,8 +289,8 @@ void loop() {
         drawHUD();
         canvas.setTextSize(1);
         canvas.setTextColor(COL_DEAD_TEXT);
-        canvas.setCursor(50, 55);
-        canvas.printf("CAN: %d", plr.lives);
+        canvas.setCursor(56, 55);
+        canvas.printf("LIVES: %d", plr.lives);
         checkScreenshot(canvas);
         canvas.pushSprite(0, 0);
         break;
@@ -332,6 +341,7 @@ void loop() {
         drawGameOverScreen();
         checkScreenshot(canvas);
         canvas.pushSprite(0, 0);
+        if (now - stateTimer < END_LOCK_MS) break;
         if (btnC_pressed) {
             returnToOS();
         } else if (btnA_pressed) {
@@ -348,6 +358,7 @@ void loop() {
         drawWinScreen();
         checkScreenshot(canvas);
         canvas.pushSprite(0, 0);
+        if (now - stateTimer < END_LOCK_MS) break;
         if (btnC_pressed) {
             returnToOS();
         } else if (btnA_pressed) {
@@ -365,6 +376,7 @@ void loop() {
         checkScreenshot(canvas);
         canvas.pushSprite(0, 0);
 
+        if (now - stateTimer < PAUSE_LOCK_MS) break;
         if (btnC_pressed) {
             returnToOS();
         } else if (btnB_pressed) {

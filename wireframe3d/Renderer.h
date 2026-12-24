@@ -16,8 +16,7 @@ inline void drawMesh(TFT_eSprite &canvas,
                      const uint8_t edges[][2], int nEdges,
                      Vec3 worldPos, float rot, float scale,
                      uint16_t color, float camYaw, float camPitch) {
-    int sx[12], sy[12];
-    bool visible[12];
+    Vec3 cam[12];
 
     for (int i = 0; i < nVerts && i < 12; i++) {
         Vec3 v = {verts[i][0], verts[i][1], verts[i][2]};
@@ -26,14 +25,26 @@ inline void drawMesh(TFT_eSprite &canvas,
         v = v3add(v, worldPos);
         v = rotateY(v, -camYaw);
         v = rotateX(v, -camPitch);
-        visible[i] = project(v, sx[i], sy[i]);
+        cam[i] = v;
     }
 
     for (int i = 0; i < nEdges; i++) {
-        int a = edges[i][0], b = edges[i][1];
-        if (visible[a] && visible[b]) {
-            canvas.drawLine(sx[a], sy[a], sx[b], sy[b], color);
+        Vec3 a = cam[edges[i][0]], b = cam[edges[i][1]];
+        if (a.z < NEAR_CLIP && b.z < NEAR_CLIP) continue;
+        // Yakin duzlemi kesen kenarin yalnizca gorunen parcasini ciz.
+        if (a.z < NEAR_CLIP || b.z < NEAR_CLIP) {
+            Vec3 c = v3add(a, v3mul(v3sub(b, a), (NEAR_CLIP - a.z) / (b.z - a.z)));
+            c.z = NEAR_CLIP;
+            if (a.z < NEAR_CLIP) a = c; else b = c;
         }
+        int ax = SCR_W / 2 + (int)(a.x * FOCAL / a.z);
+        int ay = (SCR_H - HUD_H) / 2 + (int)(a.y * FOCAL / a.z);
+        int bx = SCR_W / 2 + (int)(b.x * FOCAL / b.z);
+        int by = (SCR_H - HUD_H) / 2 + (int)(b.y * FOCAL / b.z);
+        // Iki ucu da ekranin ayni tarafinda disarida kalan kenari atla.
+        if ((ax < 0 && bx < 0) || (ax >= SCR_W && bx >= SCR_W) ||
+            (ay < 0 && by < 0) || (ay >= SCR_H && by >= SCR_H)) continue;
+        canvas.drawLine(ax, ay, bx, by, color);
     }
 }
 
@@ -45,7 +56,7 @@ inline void drawStars(TFT_eSprite &canvas, Star *stars, int nStars,
     for (int i = 0; i < nStars; i++) {
         int sx = (stars[i].x - (int)(camYaw * 30)) % SCR_W;
         if (sx < 0) sx += SCR_W;
-        int sy = (stars[i].y - (int)(camPitch * 20)) % (SCR_H - HUD_H);
+        int sy = (stars[i].y + (int)(camPitch * 20)) % (SCR_H - HUD_H);
         if (sy < 0) sy += (SCR_H - HUD_H);
         uint16_t c = RGB(stars[i].bright, stars[i].bright, stars[i].bright + 30);
         canvas.drawPixel(sx, sy, c);
@@ -187,12 +198,14 @@ inline void drawHUD(TFT_eSprite &canvas, int score, int hp, int wave, int kills)
     }
 
     canvas.setTextColor(RGB(100, 255, 100));
-    canvas.setCursor(110, hy + 2);
+    canvas.setCursor(100, hy + 2);
     canvas.printf("W:%d", wave + 1);
 
     canvas.setTextColor(RGB(180, 180, 180));
-    canvas.setCursor(136, hy + 2);
-    canvas.printf("K:%d", kills);
+    char killBuf[14];
+    int killLen = snprintf(killBuf, sizeof(killBuf), "K:%d", kills);
+    canvas.setCursor(SCR_W - killLen * 6, hy + 2);  // saga yasli: 100+ tasmaz
+    canvas.print(killBuf);
 }
 
 // ============================================================
@@ -225,8 +238,8 @@ inline void drawTitle(TFT_eSprite &canvas, Star *stars, int nStars,
     canvas.setCursor(47, 95);
     canvas.print("[B] OS Menu");
 
-    canvas.setCursor(50, 105);
-    canvas.print("[JOY] Move");
+    canvas.setCursor(11, 105);
+    canvas.print("[JOY] Aim, press=Pause");
 
     // Rekor
     canvas.setTextColor(TFT_YELLOW);
@@ -242,7 +255,7 @@ inline void drawTitle(TFT_eSprite &canvas, Star *stars, int nStars,
 // ============================================================
 inline void drawGameOver(TFT_eSprite &canvas, Star *stars, int nStars,
                          float camYaw, float camPitch,
-                         int score, int kills, int wave, int highScore) {
+                         int score, int kills, int wave, int highScore, bool newRecord) {
     canvas.fillSprite(COL_BG);
     drawStars(canvas, stars, nStars, camYaw, camPitch);
 
@@ -258,11 +271,12 @@ inline void drawGameOver(TFT_eSprite &canvas, Star *stars, int nStars,
         { "Wave",  wb, COL_WHITE, COL_WIRE_GREEN},
         { "Best",  hb, COL_WIRE_GOLD, COL_WIRE_GOLD },
     };
-    osDrawGameOver(canvas, false, rows, 4);
+    osDrawGameOver(canvas, false, rows, 4, newRecord ? "NEW BEST!" : nullptr);
 }
 
 // ============================================================
-//  drawRadar — OLED radar ekrani (dusman konumlari + tarama)
+//  drawRadar — OLED radar tamponu (dusman konumlari + tarama)
+//  Yalniz tampona cizer; gondermek cagiranin isi (sendRadarRow).
 // ============================================================
 inline void drawRadar(U8G2 &oled, Object3D *objects, int nObjects,
                       float camYaw, unsigned long nowMs) {
@@ -289,7 +303,7 @@ inline void drawRadar(U8G2 &oled, Object3D *objects, int nObjects,
         rx = constrain(rx, cx - radius + 2, cx + radius - 2);
         ry = constrain(ry, cy - radius + 2, cy + radius - 2);
 
-        int boxSize = 1;
+        int boxSize = 2;
         if (dist < 20.0f) boxSize = 5;
         else if (dist < 35.0f) boxSize = 3;
         oled.drawBox(rx - boxSize / 2, ry - boxSize / 2, boxSize, boxSize);
@@ -299,6 +313,4 @@ inline void drawRadar(U8G2 &oled, Object3D *objects, int nObjects,
     int sx = cx + (int)(sinf(sweepAngle) * radius);
     int sy = cy - (int)(cosf(sweepAngle) * radius);
     oled.drawLine(cx, cy, sx, sy);
-
-    oled.sendBuffer();
 }

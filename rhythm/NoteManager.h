@@ -101,6 +101,8 @@ struct NoteManager {
         for (int i = 0; i < MAX_NOTES; i++) {
             Note &n = pool[i];
             if (!n.active || n.hit || n.lane != lane) continue;
+            // Penceresi gecmis nota aday degil; update() onu bir kez MISS sayar
+            if ((float)songTime - (float)n.targetTime > okWindowMs) continue;
             float d = fabsf((float)n.targetTime - (float)songTime);
             if (d < bestAbs) { bestAbs = d; bestIdx = i; }
         }

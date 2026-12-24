@@ -46,6 +46,7 @@ uint8_t pendingGrid[BOARD_N][BOARD_N];   // animasyon bitince uygulanacak tahta
 int pendingGain = 0;
 unsigned long animStartMs = 0;
 int bufferedDir = -1; // Animasyon sirasindaki son yon kenari; tek hamle saklanir.
+bool pauseRequested = false; // Animasyon sirasinda basilan pause; animasyon bitince acilir.
 
 // ============ Juice State ============
 unsigned long mergeMs[BOARD_N][BOARD_N];  // birlesme pop baslangici
@@ -56,6 +57,7 @@ unsigned long gainMs = 0;
 // ============ Timing ============
 unsigned long lastFrameMs = 0;
 unsigned long gameOverMs = 0;
+unsigned long pauseStartMs = 0;    // pause menusu girdi kilidi (PAUSE_LOCK_MS)
 
 // ============ FPS Counter ============
 uint32_t fpsFrameCount = 0;
@@ -65,7 +67,10 @@ bool showFps = false;
 
 // ============ Buttons ============
 int prevBtnA = HIGH;
+int prevBtnB = HIGH;
+int prevBtnC = HIGH;
 int prevBtnD = HIGH;
+int prevJoySw = HIGH;
 int lastFrameDir = -1;     // joystick kenar tespiti (deadzone -> yon)
 
 // ============ Sound ============
@@ -94,11 +99,36 @@ void saveBestIfRecord() {
     }
 }
 
+// B birakilana kadar bekle (birakma titresimi dahil)
+void waitBtnBRelease() {
+    do {
+        while (!digitalRead(BTN_B)) delay(10);
+        delay(20);
+    } while (!digitalRead(BTN_B));
+}
+
+// Beklerken (setup / B birakma) basili kalan tus yeni basis sayilmasin
+void syncButtons() {
+    prevBtnA = digitalRead(BTN_A);
+    prevBtnB = digitalRead(BTN_B);
+    prevBtnC = digitalRead(BTN_C);
+    prevBtnD = digitalRead(BTN_D);
+    prevJoySw = digitalRead(JOY_SW);
+}
+
 void enterGameMenu() {
     bufferedDir = -1;
+    pauseRequested = false;
     saveBestIfRecord();
     state = ST_MENU;
-    while (!digitalRead(BTN_B)) delay(10);
+    waitBtnBRelease();
+    syncButtons();
+}
+
+void openPause(unsigned long now) {
+    state = ST_PAUSE;
+    pauseStartMs = now;
+    playSound(NOTE_G4, 50);
 }
 
 void finishGame() {
@@ -145,18 +175,19 @@ void resetGame() {
     board.spawn(r, c); spawnMs[r][c] = millis();
     board.spawn(r, c); spawnMs[r][c] = millis();
 
-    joystick.reset();
+    // joystick ve lastFrameDir bilerek sifirlanmaz: cubuk itiliyken baslatilan
+    // oyun hamle yapmasin, once cubuk birakilsin.
     bufferedDir = -1;
-    lastFrameDir = -1;
+    pauseRequested = false;
     state = ST_PLAYING;
 }
 
 // ============================================================
 //  Hamle baslat: kaydirma animasyonuna gec
 // ============================================================
-void startMove(int dir) {
+void startMove(int dir, bool quiet) {
     if (!board.slide(dir, pendingGrid, anims, animCount, pendingGain)) return;
-    playSound(NOTE_F4, 20);
+    if (!quiet) playSound(NOTE_F4, 20);
     animStartMs = millis();
     state = ST_ANIM;
 }
@@ -164,8 +195,8 @@ void startMove(int dir) {
 // ============================================================
 //  Animasyon bitti: tahtayi uygula, karo dogur, win/lose kontrol
 // ============================================================
-void finalizeMove() {
-    unsigned long now = millis();
+// now: cizimde kullanilan kare zamani (efekt zamanlari ileri kaymasin)
+void finalizeMove(unsigned long now) {
     memcpy(board.grid, pendingGrid, sizeof(board.grid));
     // Efektler eski hucrelere ait; yeni tahta icin yeniden baslat.
     memset(mergeMs, 0, sizeof(mergeMs));
@@ -208,6 +239,15 @@ void finalizeMove() {
     }
 }
 
+void drawFps() {
+    if (showFps) {
+        canvas.setTextSize(1);
+        canvas.setTextColor(COL_GRAY_TXT);
+        canvas.setCursor(PANEL_X, 118);
+        canvas.print(currentFPS);
+    }
+}
+
 // ============================================================
 //  Oyun sahnesi (tahta + panel) — birden cok state kullanir
 // ============================================================
@@ -215,12 +255,7 @@ void drawScene(unsigned long now) {
     drawBoardBg(canvas);
     drawStaticTiles(canvas, board.grid, mergeMs, spawnMs, now);
     drawPanel(canvas, score, best, board.maxExp(), gainVal, gainMs, now);
-    if (showFps) {
-        canvas.setTextSize(1);
-        canvas.setTextColor(COL_GRAY_TXT);
-        canvas.setCursor(PANEL_X, 118);
-        canvas.print(currentFPS);
-    }
+    drawFps();
 }
 
 // ============================================================
@@ -294,7 +329,8 @@ void setup() {
     randomSeed(analogRead(JOY_Y) ^ (analogRead(JOY_X) << 8) ^ micros());
 
     state = ST_MENU;
-    while (!digitalRead(BTN_B)) delay(10);
+    waitBtnBRelease();
+    syncButtons();   // Launcher'dan basili kalan tus
     lastFrameMs = millis();
     fpsStartTime = millis();
 }
@@ -303,15 +339,6 @@ void setup() {
 //  LOOP
 // ============================================================
 void loop() {
-    // ---- JOY_SW: Pause ----
-    static bool prevJoySw = true;
-    bool currJoySw = digitalRead(JOY_SW);
-    if (prevJoySw && !currJoySw && state == ST_PLAYING) {
-        state = ST_PAUSE;
-        playSound(NOTE_G4, 50);
-    }
-    prevJoySw = currJoySw;
-
     // ---- Frame rate control ----
     unsigned long now = millis();
     if (now - lastFrameMs < FRAME_MS) return;
@@ -324,6 +351,15 @@ void loop() {
         fpsFrameCount = 0;
         fpsStartTime = now;
     }
+
+    // ---- JOY_SW: Pause ----
+    // Diger tuslar gibi karede bir okunur: her dongude okunursa birakma
+    // titresimi yeni basis sayilir ve pause kendiliginden yeniden acilir.
+    int joySw = digitalRead(JOY_SW);
+    bool pressSw = (joySw == LOW && prevJoySw == HIGH);
+    prevJoySw = joySw;
+    if (pressSw && state == ST_PLAYING) openPause(now);
+    else if (pressSw && state == ST_ANIM) pauseRequested = true;
 
     // ---- Joystick: kenar tespiti (deadzone'dan yon'e veya yon degisimi) ----
     joystick.update();
@@ -339,6 +375,12 @@ void loop() {
     int btnD = digitalRead(BTN_D);
     bool pressD = (btnD == LOW && prevBtnD == HIGH);
     prevBtnD = btnD;
+    int btnB = digitalRead(BTN_B);
+    bool pressB = (btnB == LOW && prevBtnB == HIGH);
+    prevBtnB = btnB;
+    int btnC = digitalRead(BTN_C);
+    bool pressC = (btnC == LOW && prevBtnC == HIGH);
+    prevBtnC = btnC;
 
     switch (state) {
 
@@ -351,7 +393,7 @@ void loop() {
                 resetGame();
                 break;
             }
-            if (!digitalRead(BTN_B)) {
+            if (pressB) {
                 returnToOS();
                 break;
             }
@@ -366,7 +408,7 @@ void loop() {
         // ======================================
         case ST_PLAYING: {
             if (dirEdge) {
-                startMove(dir);
+                startMove(dir, false);
                 if (state == ST_ANIM) break;   // animasyon bir sonraki karede cizilir
             }
             drawScene(now);
@@ -381,17 +423,24 @@ void loop() {
         case ST_ANIM: {
             float t = (float)(now - animStartMs) / (float)ANIM_MS;
             if (t >= 1.0f) {
-                finalizeMove();
+                finalizeMove(now);
                 // Kazanma/kaybetme ekranina eski bir hamle tasima.
                 int nextDir = bufferedDir;
                 bufferedDir = -1;
-                if (state == ST_PLAYING && nextDir != -1) startMove(nextDir);
+                bool wantPause = pauseRequested;
+                pauseRequested = false;
+                if (state == ST_PLAYING && wantPause) {
+                    openPause(now);
+                } else if (state == ST_PLAYING && nextDir != -1) {
+                    startMove(nextDir, pendingGain > 0);   // birlesme sesini ezme
+                }
                 drawScene(now);
                 if (state == ST_WIN || state == ST_GAMEOVER) break; // overlay asagida cizilir
             } else {
                 drawBoardBg(canvas);
                 drawAnimTiles(canvas, anims, animCount, t);
                 drawPanel(canvas, score, best, board.maxExp(), gainVal, gainMs, now);
+                drawFps();
             }
             checkScreenshot(canvas);
             canvas.pushSprite(0, 0);
@@ -425,10 +474,10 @@ void loop() {
                 } else if (pressA) {
                     playSound(NOTE_D5, 50);
                     resetGame();
-                } else if (!digitalRead(BTN_B)) {
+                } else if (pressB) {
                     playSound(NOTE_G4, 50);
                     enterGameMenu();
-                } else if (!digitalRead(BTN_C)) {
+                } else if (pressC) {
                     returnToOS();
                 }
             }
@@ -456,10 +505,10 @@ void loop() {
             if (pressA && now - gameOverMs > 600) {
                 playSound(NOTE_D5, 50);
                 resetGame();
-            } else if (!digitalRead(BTN_B) && now - gameOverMs > 600) {
+            } else if (pressB && now - gameOverMs > 600) {
                 playSound(NOTE_G4, 50);
                 enterGameMenu();
-            } else if (!digitalRead(BTN_C) && now - gameOverMs > 600) {
+            } else if (pressC && now - gameOverMs > 600) {
                 returnToOS();
             }
             break;
@@ -474,14 +523,15 @@ void loop() {
             checkScreenshot(canvas);
             canvas.pushSprite(0, 0);
 
+            if (now - pauseStartMs < PAUSE_LOCK_MS) break;
             if (pressA) {
                 playSound(NOTE_D5, 40);
                 state = ST_PLAYING;
                 lastFrameMs = millis();
-            } else if (!digitalRead(BTN_B)) {
+            } else if (pressB) {
                 playSound(NOTE_G4, 50);
                 enterGameMenu();
-            } else if (!digitalRead(BTN_C)) {
+            } else if (pressC) {
                 playSound(NOTE_G4, 50);
                 returnToOS();
             }

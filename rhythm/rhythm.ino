@@ -8,7 +8,7 @@
 //
 //  Controls:
 //    BTN_D/A/C/B -> Serit 1/2/3/4 vurus (soldan saga)
-//    JOY_SW      -> Pause toggle
+//    JOY_SW      -> Pause toggle (donuste 3-2-1 geri sayimi)
 //    JOY Y       -> Menude sarki secimi
 //    BTN_A       -> Menude baslat / sonucta yeniden oyna
 //    BTN_B       -> Oyun menusu (ana menude OS Launcher)
@@ -48,13 +48,14 @@ bool newRecord = false;
 // Sarki zamani SADECE ST_PLAYING'de ilerler -> pause dogal olarak durur
 uint32_t songTime = 0;         // ms, sarki basindan
 uint32_t lastSongMs = 0;       // gercek saat; kare sinirindan bagimsiz
+uint32_t playResumeMs = 0;     // sarki saatinin son basladigi/devam ettigi an
 unsigned long readyStartMs = 0;   // geri sayim baslangici
 int lastCountStep = -1;           // geri sayim ses tetigi
 
 // ============ Melody Player (dongulu, non-blocking) ============
 struct MelodyPlayer {
     uint8_t  idx = 0;
-    uint32_t loopStart = 0;    // aktif dongunun songTime baslangici
+    uint32_t loopStart = 0;    // aktif dongunun baslangici (faz cikarilmis songTime)
     uint32_t muteUntil = 0;    // miss sonrasi susma (songTime ms)
     void reset() { idx = 0; loopStart = 0; muteUntil = 0; }
 };
@@ -81,6 +82,8 @@ ScreenShake shake;
 // ============ Timing ============
 unsigned long lastFrameMs = 0;
 unsigned long resultMs = 0;    // sonuc/gameover ekrani girdi kilidi
+unsigned long pauseStartMs = 0;   // pause menusu girdi kilidi
+unsigned long resumeStartMs = 0;  // pause'dan donus geri sayimi baslangici
 
 // ============ FPS Counter ============
 uint32_t fpsFrameCount = 0;
@@ -126,6 +129,7 @@ void saveBestIfRecord() {
 
 void enterGameMenu() {
     saveBestIfRecord();
+    noteMgr.begin(&SONGS[selSong]);   // rekor kaydindan sonra: OLED eski oyunu gostermesin
     osBuzzerOff();
     shake.reset();
     flashUntil = 0;
@@ -140,7 +144,8 @@ void returnToOS() {
     oled.clearDisplay();
     if (osPartitionValid()) {
         osReturnToOS(tft, soundEnabled);
-        return;   // (ulasilmaz — osReturnToOS restart eder)
+        updateOLED(true);   // buraya yalniz donus basarisizsa gelinir; oyun surer
+        return;
     }
     // Standalone mod: donulecek OS yok — bilgi goster, menude kal
     tft.fillScreen(TFT_BLACK);
@@ -196,19 +201,22 @@ void updateOLED(bool force) {
 // ============================================================
 void updateMelody(unsigned long now) {
     const SongInfo *s = noteMgr.song;
-    uint32_t loopStart = songTime / s->melLoopMs * s->melLoopMs;
+    const uint32_t phase = beatPhase(s);
+    if (songTime < phase) return;
+    const uint32_t t = songTime - phase;   // chart izgarasina hizali melodi zamani
+    uint32_t loopStart = t / s->melLoopMs * s->melLoopMs;
     if (loopStart != melody.loopStart) {
         melody.loopStart = loopStart;
         melody.idx = 0;
     }
     int latest = -1;
     while (melody.idx < s->melCount &&
-           melody.loopStart + s->melody[melody.idx].timeMs <= songTime) {
+           melody.loopStart + s->melody[melody.idx].timeMs <= t) {
         latest = melody.idx++;
     }
     if (latest < 0) return;
     const MelNote &n = s->melody[latest];
-    uint32_t age = songTime - (melody.loopStart + n.timeMs);
+    uint32_t age = t - (melody.loopStart + n.timeMs);
     // Geciken notalari arka arkaya calma; yalniz hala suren tonu cal.
     if ((int32_t)(now - sfxUntil) >= 0 && songTime >= melody.muteUntil && age < n.dur) {
         playSound(n.freq, n.dur - age);
@@ -230,6 +238,22 @@ void startSong() {
     lastCountStep = -1;
     state = ST_READY;
     updateOLED(true);
+}
+
+// ============================================================
+//  Pause: sarki saati yalniz ST_PLAYING'de ilerler. Donuste 3-2-1
+//  geri sayimi (ST_RESUME): A ayni zamanda serit tusu, parmak yerine donsun.
+// ============================================================
+void enterPause(unsigned long now) {
+    state = ST_PAUSE;
+    pauseStartMs = now;
+    osBuzzerOff();            // calan melodi/sfx pause'da kalmasin
+    playSound(NOTE_G4, 50);
+}
+void startResume(unsigned long now) {
+    state = ST_RESUME;
+    resumeStartMs = now;
+    lastCountStep = -1;
 }
 
 // ============================================================
@@ -353,13 +377,11 @@ void loop() {
         if (state == ST_PLAYING) {
             songTime += now - lastSongMs;
             lastSongMs = now;
-            state = ST_PAUSE;
-            osBuzzerOff();            // calan melodi/sfx pause'da kalmasin
-            playSound(NOTE_G4, 50);
+            enterPause(now);
         } else if (state == ST_PAUSE) {
-            state = ST_PLAYING;
-            lastSongMs = now;
-            playSound(NOTE_D5, 40);
+            startResume(now);
+        } else if (state == ST_RESUME) {
+            enterPause(now);
         }
     }
 
@@ -435,6 +457,7 @@ void loop() {
                 state = ST_PLAYING;
                 songTime = 0;
                 lastSongMs = now;
+                playResumeMs = now;
                 break;
             }
 
@@ -453,23 +476,28 @@ void loop() {
             songTime += now - lastSongMs;
             lastSongMs = now;
 
+            // Serit vuruslari: gercek basis aniyla, otomatik miss'ten once
+            for (int i = 0; i < LANE_COUNT; i++) {
+                if (noteMgr.dead()) break;
+                if (!lanePress[i]) continue;
+                uint32_t lag = now - laneButtons[i].pressMs;
+                uint32_t sinceResume = now - playResumeMs;
+                if (lag > sinceResume) lag = sinceResume;   // pause suresi sarki zamani degil
+                uint32_t hitTime = songTime > lag ? songTime - lag : 0;
+                HitGrade g = noteMgr.press((uint8_t)i, hitTime, now);
+                if (g != GRADE_NONE) applyGradeFeedback(g, now);
+            }
+
             // Nota spawn + otomatik miss
             noteMgr.update(songTime, now);
             if (noteMgr.autoMissThisFrame > 0) {
                 applyGradeFeedback(GRADE_MISS, now);
             }
 
-            // Serit vuruslari
-            for (int i = 0; i < LANE_COUNT; i++) {
-                if (noteMgr.dead()) break;
-                if (!lanePress[i]) continue;
-                HitGrade g = noteMgr.press((uint8_t)i, songTime, now);
-                if (g != GRADE_NONE) applyGradeFeedback(g, now);
-            }
-
             updateMelody(now);
             shake.update();
 
+            newRecord = (noteMgr.score > best && noteMgr.score > 0);   // kayittan once
             // Saglik bitti -> game over (sarki yarida)
             if (noteMgr.dead()) {
                 osBuzzerOff();
@@ -481,7 +509,6 @@ void loop() {
             } else if (noteMgr.songFinished(songTime)) {
                 // Sarki tamamlandi -> sonuclar
                 osBuzzerOff();
-                newRecord = (noteMgr.score > best && noteMgr.score > 0);
                 saveBestIfRecord();
                 playSound(NOTE_C5, 50); delay(60);   // zafer triadi
                 playSound(NOTE_E5, 50); delay(60);
@@ -555,7 +582,7 @@ void loop() {
                 { "Combo", cbuf, TFT_WHITE, TFT_CYAN   },
                 { "Best",  bbuf, TFT_WHITE, TFT_GREEN  },
             };
-            osDrawGameOver(canvas, false, rows, 3);
+            osDrawGameOver(canvas, false, rows, 3, newRecord ? "NEW BEST!" : nullptr);
             checkScreenshot(canvas);
             canvas.pushSprite(shake.offsetX, shake.offsetY);
 
@@ -581,16 +608,40 @@ void loop() {
             checkScreenshot(canvas);
             canvas.pushSprite(0, 0);
 
+            // Pause oncesi basis menu komutu sayilmasin
+            if (now - pauseStartMs < PAUSE_LOCK_MS) break;
+
             if (pressA) {
-                playSound(NOTE_D5, 40);
-                state = ST_PLAYING;
-                lastSongMs = millis();
+                startResume(now);
             } else if (pressB) {
                 enterGameMenu();
             } else if (pressC) {
                 playSound(NOTE_G4, 50);
                 returnToOS();
             }
+            break;
+        }
+
+        // ======================================
+        //  RESUME — pause'dan donus geri sayimi (serit tuslari sayilmaz)
+        // ======================================
+        case ST_RESUME: {
+            int step = (int)((now - resumeStartMs) / RESUME_STEP_MS);
+            if (step > 2) {
+                playSound(NOTE_D5, 40);
+                state = ST_PLAYING;
+                lastSongMs = now;
+                playResumeMs = now;
+                break;
+            }
+            if (step != lastCountStep) {
+                playSound(NOTE_C4, 60);
+                lastCountStep = step;
+            }
+            drawPlayScene(canvas, noteMgr, songTime, pressedMask, false, now);
+            drawCountdown(canvas, (uint8_t)step);
+            checkScreenshot(canvas);
+            canvas.pushSprite(0, 0);
             break;
         }
     }

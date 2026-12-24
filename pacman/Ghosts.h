@@ -23,12 +23,15 @@ struct Ghost {
 
 extern Ghost ghosts[NUM_GHOSTS];
 
+// Hayalet kafesinin ici (2x2); kapisi ustte, 7. satirda
+inline bool inCage(int c, int r) { return c >= 9 && c <= 10 && r >= 8 && r <= 9; }
+
 // ============================================================
 //  moveGhost — Hayaletin AI hareket mantigi
 //  Kare merkezlerinde hedefe en kisa mesafe secilir.
 //  Geri donus (180°) yasaktir.
 //
-//  CHASE:  tip'e gore hedef (Blinky/Pinky/Inky)
+//  CHASE:  tip'e gore hedef (Blinky/Pinky/Inky); kafesteyse once kapidan cikar, geri girmez
 //  SCARED: rastgele kacar
 //  EATEN:  eve (9,9) doner, varinca chase'e gecer
 // ============================================================
@@ -40,6 +43,8 @@ inline void moveGhostStep(Ghost &g, float dt) {
 
     if (abs(g.a.x - cx) <= SNAP_TOLERANCE && abs(g.a.y - cy) <= SNAP_TOLERANCE) {
         if (g.lastTileC != curC || g.lastTileR != curR) {
+            // Oyuncu kafese girerse kapi kurali kalkar; kafes siginak olmasin
+            const bool doorRule = !inCage((int)pac.x / TILE, (int)pac.y / TILE);
             g.lastTileC = curC;
             g.lastTileR = curR;
             g.a.x = cx; g.a.y = cy;
@@ -60,9 +65,14 @@ inline void moveGhostStep(Ghost &g, float dt) {
                 } else if (g.type == GHOST_TYPE_PINKY) {
                     tc = ((int)pac.x / TILE) + pac.dx * 3;
                     tr = ((int)pac.y / TILE) + pac.dy * 3;
+                } else if (((millis() - pausedTotal) / 3000) % 2 == 0) {
+                    // Inky: 3 sn oyuncuyu kovalar, 3 sn sol ust koseye yonelir
+                    tc = (int)pac.x / TILE; tr = (int)pac.y / TILE;
                 } else {
-                    tc = (millis() / 3000) % 2 == 0 ? (int)pac.x / TILE : 1; tr = 1;
+                    tc = 1; tr = 1;
                 }
+                // Oyuncu kafesin altindayken iceride donup durmasin
+                if (doorRule && inCage(curC, curR)) { tc = curC; tr = 0; }
             }
 
             // 4 yonu dene
@@ -74,6 +84,7 @@ inline void moveGhostStep(Ghost &g, float dt) {
                 int nc = ((int)g.a.x / TILE) + dx;
                 int nr = ((int)g.a.y / TILE) + dy;
                 if (isWall(nc, nr)) continue;
+                if (doorRule && g.mode == GHOST_CHASE && inCage(nc, nr) && !inCage(curC, curR)) continue;
                 float dist = sq(nc - tc) + sq(nr - tr);
                 if (dist < minDist) {
                     minDist = dist;

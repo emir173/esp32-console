@@ -179,7 +179,8 @@ inline void drawPlayScene(TFT_eSprite &canvas, const NoteManager &nm, uint32_t s
     drawBackground(canvas, nm.combo >= 20);
     drawLaneHeaders(canvas);
     drawNotes(canvas, nm.pool);
-    drawHitLine(canvas, songTime, nm.song->beatMs, flash, pressedMask);
+    drawHitLine(canvas, songTime + nm.song->beatMs - beatPhase(nm.song),
+                nm.song->beatMs, flash, pressedMask);
     drawBottomBar(canvas, pressedMask);
     drawHealthBar(canvas, nm.health, now);
     drawCombo(canvas, nm.combo, now);

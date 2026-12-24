@@ -284,6 +284,8 @@ constexpr int MAX_TOWERS = 16;                           // Kule havuzu boyutu
 constexpr int      TOWER_COST[TOWER_TYPE_COUNT]   = { 15,  40,  25,  60,  35  };
 constexpr int      TOWER_RANGE[TOWER_TYPE_COUNT]  = { 3,   2,   2,   4,   2   };
 constexpr int      TOWER_DMG[TOWER_TYPE_COUNT]    = { 2,   8,   1,   3,   1   };
+// Atış aralığı (ms). NOT: tickTowers bekleme ≤0 olduktan sonraki tick'te ateşler;
+// gerçek aralık ≈ değer + 1 tick (16,7 ms); denge buna göre ayarlı (TWD-6, bilinçli).
 constexpr uint16_t TOWER_INT_MS[TOWER_TYPE_COUNT] = { 250, 900, 500, 160, 800 };
 
 constexpr int TOWER_MAX_LEVEL   = 3;                     // Maks kule seviyesi
@@ -296,7 +298,7 @@ constexpr uint32_t POISON_TICK_MS  = 500;                // Zehir hasar aralığ
 constexpr int      POISON_TICK_DMG = 1;                  // Zehir tik hasarı
 
 // ------------------------------------------------------------
-//  YILDIRIM YETENEĞİ (dalga sırasında BTN_D)
+//  YILDIRIM YETENEĞİ (dalga sırasında BTN_B)
 // ------------------------------------------------------------
 constexpr int   LIGHTNING_COST = 40;                     // Para maliyeti
 // Hasar dalga+biyomla ölçeklenir (düşman HP eğrisiyle aynı): sabit hasar ileri
@@ -429,6 +431,7 @@ constexpr int PART_N_BASEHIT = 5;                        // Kale hasarı
 //  SÜRELER (durum makinesi)
 // ------------------------------------------------------------
 constexpr uint32_t GAMEOVER_GUARD_MS = 600;              // GameOver girdi koruması
+constexpr uint32_t PAUSE_LOCK_MS     = 150;              // Pause açıldıktan sonra tuş kilidi (sızıntı + JOY_SW sekmesi)
 constexpr uint32_t WAVE_CLEAR_MS     = 2000;             // Dalga temiz ekranı süresi
 constexpr uint32_t LEVEL_CLEAR_MS    = 2500;             // Bölüm geçiş ekranı süresi
 constexpr uint32_t STANDALONE_MSG_MS = 800;              // "OS yok" bilgi ekranı süresi
@@ -565,9 +568,9 @@ constexpr int HUD_BAR_Y    = 4;                          // Kale can barı Y
 constexpr int HUD_BAR_W    = 40;                         // Kale can barı genişliği
 constexpr int HUD_BAR_H    = 6;                          // Kale can barı yüksekliği
 constexpr int HUD_MONEY_X  = 58;                         // Para göstergesi X
-constexpr int HUD_WAVE_X   = 96;                         // Dalga sayacı X ("B2 13/30")
+constexpr int HUD_WAVE_X   = 96;                         // Dalga sayacı X ("L4 18/45")
 constexpr int HUD_BOLT_X   = 150;                        // Yıldırım hazır ikonu X
-constexpr int HUD_FPS_X    = 140;                        // FPS göstergesi X
+constexpr int HUD_FPS_X    = SCR_W - 13;                 // FPS göstergesi X (HUD altında, oyun alanı sağ üst köşesi)
 
 // Kule seçim paneli (5 kule + iptal = 6 satır)
 constexpr int TM_PANEL_W = 96;                           // Panel genişliği

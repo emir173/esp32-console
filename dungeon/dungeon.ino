@@ -80,6 +80,7 @@ uint32_t lastMoveMs = 0;     // Son hareket zamanı (150 ms tekrar)
 int      heldDir    = -1;    // Basılı tutulan yön (typewriter pattern)
 uint32_t lastNavMs  = 0;     // Envanter imleç tekrar zamanı
 int      heldNav    = 0;     // Basılı tutulan menü yönü
+int      inputScreen = -1;   // Son karedeki ekran (değişince itili çubuk yeni itiş sayılmaz)
 int prevBtnA = HIGH, prevBtnB = HIGH, prevBtnC = HIGH, prevBtnD = HIGH, prevJoySW = HIGH;
 
 // FPS sayacı
@@ -89,6 +90,13 @@ int fpsFrames = 0, currentFps = 0;
 // Menü durumu
 bool menuHasSave = false;
 int menuCursor = 0;
+
+// Pause girdi kilidi (pause'un hemen ardından basılan tuş menü komutu sayılmaz)
+uint32_t pauseStartMs = 0;
+
+// Menü/pause sırasında gerçek zaman (millis) süreleri durur
+bool     timersFrozen = false;
+uint32_t timersFrozenAt = 0;
 
 // ------------------------------------------------------------
 //  GameBase sarmalayıcıları
@@ -135,16 +143,40 @@ bool btnPressed(uint8_t pin, int &prev) {
 int readJoyDir() {
     int jx = analogRead(JOY_X) - joyCenterX;
     int jy = analogRead(JOY_Y) - joyCenterY;
-    if (abs(jx) <= JOY_DEADZONE && abs(jy) <= JOY_DEADZONE) return -1;
-    if (abs(jx) > abs(jy)) return (jx > 0) ? DIR_RIGHT : DIR_LEFT;
+    // İtiliyken eşikler gevşer: ADC gürültüsü eşikte ya da köşegende yönü
+    // her karede değiştirip her karede yeni adım attırıyordu.
+    int dead = (heldDir >= 0) ? JOY_RELEASE : JOY_DEADZONE;
+    int ax = abs(jx), ay = abs(jy);
+    if (ax <= dead && ay <= dead) return -1;
+    bool horiz = ax > ay;
+    if (heldDir >= 0) {
+        bool heldH = (heldDir == DIR_LEFT || heldDir == DIR_RIGHT);
+        int ha = heldH ? ax : ay, oa = heldH ? ay : ax;
+        if (ha > dead && oa - ha < JOY_AXIS_HYST) horiz = heldH;
+    }
+    if (horiz) return (jx > 0) ? DIR_RIGHT : DIR_LEFT;
     return (jy > 0) ? DIR_DOWN : DIR_UP;
 }
 
 int readJoyVert() {
     int jy = analogRead(JOY_Y) - joyCenterY;
-    if (jy < -JOY_DEADZONE) return -1;
-    if (jy > JOY_DEADZONE) return 1;
+    int dead = (heldNav != 0) ? JOY_RELEASE : JOY_DEADZONE;
+    if (jy < -dead) return -1;
+    if (jy > dead) return 1;
     return 0;
+}
+
+// Ekran değişince itili duran çubuk yeni itiş sayılmaz; tutulursa normal
+// tekrar süresinden sonra ilerler (panelde seçim yapan çubuk oyuncuyu
+// yürütmesin, yürüten çubuk panelde seçimi kaydırmasın).
+void holdStickOnScreenChange() {
+    int scr = (state == PLAYING || state == BOSS_FIGHT) ? 0
+            : 1 + state * 2 + (spellTargeting ? 1 : 0);
+    if (scr == inputScreen) return;
+    inputScreen = scr;
+    heldDir = readJoyDir();
+    heldNav = readJoyVert();
+    lastMoveMs = lastNavMs = millis();
 }
 
 // ------------------------------------------------------------
@@ -209,9 +241,48 @@ void startFanfare()       { jingle.start(JI_FANFARE); }
 void startBossWinJingle() { jingle.start(JI_BOSSWIN); }
 
 // ------------------------------------------------------------
+//  Menü/pause süre dondurma
+// ------------------------------------------------------------
+// Yalnız hâlâ aktif (donma anından sonra biten) süre kaydırılır;
+// geçmişte kalmış süre kaydırılırsa yeniden açılırdı.
+inline void shiftDeadline(uint32_t &t, uint32_t d, uint32_t at) {
+    if ((int32_t)(t - at) > 0) t += d;
+}
+
+// Oyun dışında geçen d ms'yi gerçek zaman tabanlı oyun sürelerine ekler
+void shiftPlayTimers(uint32_t d, uint32_t at) {
+    shiftDeadline(status.stunUntil, d, at);
+    shiftDeadline(status.shieldUntil, d, at);
+    shiftDeadline(status.slowUntil, d, at);
+    for (int i = 0; i < MAX_TELEGRAPHS; i++)
+        if (telegraphs[i].active) shiftDeadline(telegraphs[i].until, d, at);
+    for (int i = 0; i < MAX_BOLTS; i++)
+        if (bolts[i].active) bolts[i].startMs += d;   // Uçuş süresi korunur
+    if (boss.active) shiftDeadline(boss.specialTimer, d, at);
+    for (int i = 0; i < MAX_ENEMIES; i++) {
+        if (!enemies[i].alive) continue;
+        shiftDeadline(enemies[i].slowedUntil, d, at);
+        shiftDeadline(enemies[i].hitFlashUntil, d, at);
+    }
+    if (lastKillTimeMs != 0) lastKillTimeMs += d;     // Kombo penceresi de durur
+    shiftDeadline(achUntil, d, at);                   // Panelin örttüğü bildirim dönüşte görünür
+}
+
+// Donmuşken o ana kadar geçen süreyi uygular ve donmayı şimdiden yeniden başlatır.
+// Menüden büyü atılmadan önce çağrılır: yeni kurulan süreler (kalkan vb.)
+// dönüşte menü süresi kadar uzatılmasın.
+void rebaseFrozenTimers() {
+    if (!timersFrozen) return;
+    uint32_t nowMs = millis();
+    shiftPlayTimers(nowMs - timersFrozenAt, timersFrozenAt);
+    timersFrozenAt = nowMs;
+}
+
+// ------------------------------------------------------------
 //  Oyun akışı
 // ------------------------------------------------------------
 void spawnMerchant() {
+    int area = floodArea(startTileX, startTileY);
     for (int t = 0; t < SPAWN_TRIES; t++) {
         int x, y;
         if (roomCount > 1) {
@@ -224,6 +295,14 @@ void spawnMerchant() {
             return;
         }
         if (enemyIndexAt(x, y) >= 0) continue;
+        // Tüccar tek geçidi kapatmasın: merdivene ve (kilitliyse) anahtar sandığına yol kalmalı,
+        // başka bir köşe (sandık) da arkasında kalmamalı
+        tiles[y][x] = TILE_WALL;
+        bool pathOk = floodArea(startTileX, startTileY) == area - 1 &&
+                      floodCanReach(startTileX, startTileY, TILE_STAIRS, false) &&
+                      (!mapHasLockedDoor || floodCanReach(startTileX, startTileY, TILE_CHEST, true));
+        tiles[y][x] = TILE_FLOOR;
+        if (!pathOk) continue;
         merchant.active = true;
         merchant.tileX = x;
         merchant.tileY = y;
@@ -326,9 +405,17 @@ void goGameOver() {
 }
 
 void openChest(int tx, int ty) {
+    bool keySwap = false;
     if (inventory.isFull()) {
-        showMessage("INVENTORY FULL!");
-        return;
+        // Kilitlenme koruması: can tam ve 8 yuva da iksirse yer açılamaz;
+        // kapının anahtarı bu sandıktaysa bir iksirin yerine geçer.
+        keySwap = keyGuaranteePending && player.hp >= player.maxHp &&
+                  inventory.countOf(ITEM_POTION) == INV_SLOTS;
+        if (!keySwap) {
+            showMessage("INVENTORY FULL!");
+            return;
+        }
+        inventory.removeAt(0);
     }
     ItemType it = rollChestItem();
     inventory.addItem(it);
@@ -345,7 +432,7 @@ void openChest(int tx, int ty) {
         snprintf(buf, sizeof(buf), "%s +%dg", itemName(it), g);
         showMessage(buf);
     } else {
-        showMessage(itemName(it));
+        showMessage(keySwap ? "KEY FOR A POTION" : itemName(it));
     }
 }
 
@@ -382,6 +469,7 @@ void tryPlayerMove(int d) {
             inventory.removeAt(ki);
             syncPlayerKeys();
             tiles[ny][nx] = TILE_DOOR;
+            mapHasLockedDoor = false;       // Katta tek kilitli kapı olur
             playSound(NOTE_D5, SND_UNLOCK_MS);
             showMessage("DOOR OPENED!");
         } else {
@@ -457,6 +545,7 @@ void trySelectedSpell() {
         targetY = player.tileY;
         return;
     }
+    rebaseFrozenTimers();
     if (castSpellAt(selectedSpell, player.tileX, player.tileY)) {
         state = playState;
         lastFrameUs = micros();
@@ -486,6 +575,12 @@ void doMerchantAction() {
         int idx = inventory.firstOf(t);
         if (idx < 0) {
             showMessage("NOTHING TO SELL!");
+            return;
+        }
+        // Kapı kilitliyken tek anahtar satılırsa kat bitirilemeyebilir
+        if (t == ITEM_KEY && mapHasLockedDoor && player.keys == 1) {
+            playSound(NOTE_E3, SND_NO_MONEY_MS);
+            showMessage("KEEP IT FOR THE DOOR!");
             return;
         }
         inventory.removeAt(idx);
@@ -519,8 +614,14 @@ void drawScene() {
     drawHUD(canvas, floorNum, currentFps, showFps);
     drawBossBar(canvas);
     drawMinimap(canvas);
-    drawMessage(canvas);
-    drawAchievementBanner(canvas);
+    // Alt panelli ekranlarda sahne yazıları kutunun altından taşmasın;
+    // panel kendi mesajını ipucu satırında gösterir (drawPanelHint).
+    bool covered = (state == INVENTORY || state == MERCHANT || state == DIALOGUE ||
+                    state == GAMEOVER || (state == SPELL_MENU && !spellTargeting));
+    if (!covered) {
+        drawMessage(canvas);
+        drawAchievementBanner(canvas);
+    }
 }
 
 void startDialogue(const char *speaker, const char *text, GameState nextState) {
@@ -589,6 +690,12 @@ void setup() {
 
     menuHasSave = hasSaveGame();
     menuCursor = menuHasSave ? 0 : 1;
+    // Launcher'dan basılı kalan tuş ilk karede yeni basış sayılmasın
+    prevBtnA = digitalRead(BTN_A);
+    prevBtnB = digitalRead(BTN_B);
+    prevBtnC = digitalRead(BTN_C);
+    prevBtnD = digitalRead(BTN_D);
+    prevJoySW = digitalRead(JOY_SW);
     state = MENU;
     lastFrameUs = micros();
     fpsWindowStart = millis();
@@ -655,6 +762,7 @@ void loop() {
                 playSound(NOTE_G4, SND_PAUSE_MS);
                 playState = state;
                 state = PAUSE;
+                pauseStartMs = now;
                 break;
             }
             if (cP) {
@@ -672,7 +780,7 @@ void loop() {
                     state = SPELL_MENU;
                     break;
                 }
-                showMessage("LEVEL 2 NEEDED FOR SPELL");
+                showMessage("SPELLBOOK AT LEVEL 2");
             }
 
             uint32_t repeatMs = status.slowed() ? MOVE_REPEAT_MS * 2 : MOVE_REPEAT_MS;
@@ -754,6 +862,8 @@ void loop() {
         case PAUSE: {
             drawScene();
             drawPauseOverlay(canvas);
+            // Pause'un hemen ardından basılan tuş menü komutu sayılmasın
+            if (now - pauseStartMs < PAUSE_LOCK_MS) break;
             if (aP) {
                 playSound(NOTE_D5, SND_RESUME_MS);
                 state = playState;
@@ -840,6 +950,7 @@ void loop() {
                     lastNavMs = now;
                 }
 
+                if (aP) rebaseFrozenTimers();
                 if (aP && castSpellAt(selectedSpell, targetX, targetY)) {
                     spellTargeting = false;
                     state = playState;
@@ -903,7 +1014,10 @@ void loop() {
                 lastNavMs = now;
             }
 
-            if (aP) doMerchantAction();
+            if (aP) {
+                rebaseFrozenTimers();          // Açılan başarım bildirimi dönüşte 2 sn görünsün
+                doMerchantAction();
+            }
 
             if (cP || bP) {                    // Kapat
                 playSound(NOTE_F4, SND_INV_MS);
@@ -924,6 +1038,24 @@ void loop() {
             break;
         }
     }
+
+    // Menü/pause'da gerçek zaman süreleri durur (kalkan, sersemleme, telegraf...)
+    {
+        bool inPlay = (state == PLAYING || state == BOSS_FIGHT);
+        bool inMenu = (state == PAUSE || state == INVENTORY || state == SPELL_MENU ||
+                       state == MERCHANT || state == DIALOGUE);
+        if (inMenu && !timersFrozen) {
+            timersFrozen = true;
+            timersFrozenAt = millis();
+        } else if (inPlay && timersFrozen) {
+            shiftPlayTimers(millis() - timersFrozenAt, timersFrozenAt);
+            timersFrozen = false;
+        } else if (!inMenu && !inPlay) {
+            timersFrozen = false;   // MENU/GAMEOVER/LEVEL_CLEAR/BOSS_INTRO: sıfırla
+        }
+    }
+
+    holdStickOnScreenChange();
 
     // Her state'te: screenshot kontrolü + double buffer push
     checkScreenshot(canvas);

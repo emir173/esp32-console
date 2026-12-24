@@ -214,7 +214,7 @@ inline void renderSprites(uint16_t* activeFB, int pitch) {
         float det = 1.0f / (planeX * dirY - dirX * planeY);
         float tx = det * (dirY * sx - dirX * sy);
         float ty = det * (-planeY * sx + planeX * sy);
-        if (ty > 0) {
+        if (ty > SPRITE_NEAR) {   // daha yakında aşağıdaki int hesapları taşar, kare bozulur
             int ssx = (int)((SW / 2) * (1 + tx / ty));
             int sh  = abs((int)(SH / ty));
             int dyS = max(0, -sh / 2 + SH / 2 + pitch);
@@ -345,6 +345,41 @@ inline void renderDamageEffect(uint16_t* activeFB, uint32_t now) {
 }
 
 // ============================================================
+//  Kilitli kapı yazısı. TFT'ye doğrudan yazılsa sonraki kare silerdi;
+//  metin açılışta bir kez maskeye çizilir, karelere oradan basılır.
+// ============================================================
+constexpr char KEY_MSG[] = "YOU NEED THE KEY";
+constexpr int KEY_MSG_W = (sizeof(KEY_MSG) - 1) * 6, KEY_MSG_H = 8;
+static bool keyMsgMask[KEY_MSG_H][KEY_MSG_W];
+
+inline void makeKeyMessage() {
+    // static şart: TFT_eSPI gfxFont'u kurucuda sıfırlamaz, yığında çöp kalıp print'i çökertir
+    static TFT_eSprite s(&tft);
+    s.setColorDepth(16);
+    if (!s.createSprite(KEY_MSG_W, KEY_MSG_H)) return;   // bellek yoksa yalnız ses ve kutu
+    s.fillSprite(TFT_BLACK);
+    s.setTextColor(TFT_WHITE);
+    s.setCursor(0, 0);
+    s.print(KEY_MSG);
+    for (int y = 0; y < KEY_MSG_H; y++)
+        for (int x = 0; x < KEY_MSG_W; x++) keyMsgMask[y][x] = s.readPixel(x, y) != 0;
+    s.deleteSprite();
+}
+
+inline void renderKeyMessage(uint16_t* activeFB, uint32_t now) {
+    if (!keyMsgOn) return;
+    if (now - keyMsgMs >= KEY_MSG_MS) { keyMsgOn = false; return; }
+    const int bx = (SW - KEY_MSG_W) / 2 - 4, by = 12, bw = KEY_MSG_W + 8, bh = KEY_MSG_H + 7;
+    for (int y = 0; y < bh; y++)
+        for (int x = 0; x < bw; x++) {
+            const int tx = x - 4, ty = y - 4;
+            const bool edge = x == 0 || y == 0 || x == bw - 1 || y == bh - 1;
+            const bool text = tx >= 0 && tx < KEY_MSG_W && ty >= 0 && ty < KEY_MSG_H && keyMsgMask[ty][tx];
+            activeFB[(by + y) * SW + bx + x] = text ? COL_RGB(255, 210, 0) : edge ? COL_DARKRED : COL_NEARBLACK;
+        }
+}
+
+// ============================================================
 //  drawStaticHUD — Oyun altındaki sabit HUD çerçevesini
 //  TFT'ye bir kere çizer (AMMO / HEALTH / ARMOR etiketleri).
 // ============================================================
@@ -361,7 +396,8 @@ inline void drawStaticHUD() {
     tft.setTextColor(COL_AMMO_LABEL);
     tft.setCursor(12, hy + 4);   tft.print("AMMO");
     tft.setCursor(62, hy + 4);   tft.print("HEALTH");
-    tft.setCursor(118, hy + 4);  tft.print("ARMOR");
+    // FPS acikken (142..159) etiketin son harfiyle cakismasin diye sola kayar
+    tft.setCursor(showFps ? 109 : 118, hy + 4);  tft.print("ARMOR");
 }
 
 // ============================================================

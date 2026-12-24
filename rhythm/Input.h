@@ -6,11 +6,13 @@ struct RhythmButton {
     int raw = HIGH;
     int stable = HIGH;
     uint32_t changedMs = 0;
+    uint32_t pressMs = 0;      // son basisin ilk goruldugu an
     bool pending = false;
 
     void reset(int value, uint32_t now) {
         raw = stable = value;
         changedMs = now;
+        pressMs = now;
         pending = false;
     }
 
@@ -21,7 +23,10 @@ struct RhythmButton {
         }
         if (stable != raw && now - changedMs >= 8) {
             stable = raw;
-            if (stable == LOW) pending = true;
+            if (stable == LOW) {
+                pending = true;
+                pressMs = changedMs;
+            }
         }
     }
 

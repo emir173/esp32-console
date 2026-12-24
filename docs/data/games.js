@@ -3,7 +3,7 @@ const gamesData = [
     "id": "01",
     "name": "DOOM",
     "category": "3D",
-    "desc_en": "Doom-style raycasting engine.",
+    "desc_en": "Doom-style raycasting engine with three levels, two weapons, a shield, a level select and three skill settings.",
     "tags": [
       {
         "class": "game-tag tag-core",
@@ -21,13 +21,13 @@ const gamesData = [
       "screenshots/DOOM/D4_gif.gif",
       "screenshots/DOOM/D5_gif.gif"
     ],
-    "desc_tr": "Doom tarzı raycasting motoru."
+    "desc_tr": "Üç bölümlü, iki silahlı, kalkanlı, bölüm seçmeli ve üç zorluk düzeyli Doom tarzı raycasting motoru."
   },
   {
     "id": "02",
     "name": "MODE 7 RACING",
     "category": "3D",
-    "desc_en": "Classic racing mechanics. Collect checkpoints and leave rivals behind.",
+    "desc_en": "Three-lap races against two rivals. Pass the checkpoints in order; the game warns you when you miss one or drive the wrong way. The OLED shows the track map.",
     "tags": [
       {
         "class": "game-tag tag-core",
@@ -38,13 +38,13 @@ const gamesData = [
       "screenshots/Mode7/M1.png",
       "screenshots/Mode7/M2_gif.gif"
     ],
-    "desc_tr": "Klasik yarış mekanikleri. Checkpointleri toplayarak rakiplerini geride bırak."
+    "desc_tr": "İki rakibe karşı üç turluk yarış. Checkpoint'lerden sırayla geç; birini kaçırırsan ya da ters yöne gidersen oyun uyarır. OLED'de pist haritası görünür."
   },
   {
     "id": "03",
     "name": "WIRE-FRAME 3D",
     "category": "3D",
-    "desc_en": "3D space battles against alien forces.",
+    "desc_en": "3D space battles against alien forces, with a radar on the OLED.",
     "tags": [
       {
         "class": "game-tag tag-core",
@@ -55,7 +55,7 @@ const gamesData = [
       "screenshots/Wireframe3D/W1.png",
       "screenshots/Wireframe3D/W2_gif.gif"
     ],
-    "desc_tr": "Üç boyutlu uzay savaşları."
+    "desc_tr": "Üç boyutlu uzay savaşları; radar OLED'de."
   },
   {
     "id": "04",
@@ -78,7 +78,7 @@ const gamesData = [
     "id": "05",
     "name": "PLATFORMER",
     "category": "Arcade",
-    "desc_en": "Overcome obstacles, dodge traps, and beat the levels.",
+    "desc_en": "Overcome obstacles, dodge traps, and beat three levels.",
     "tags": [
       {
         "class": "game-tag tag-core",
@@ -89,7 +89,7 @@ const gamesData = [
       "screenshots/Platformer/P1.png",
       "screenshots/Platformer/P2_gif.gif"
     ],
-    "desc_tr": "Engelleri aş, tuzaklardan kaç ve bölümleri geç."
+    "desc_tr": "Engelleri aş, tuzaklardan kaç ve üç bölümü geç."
   },
   {
     "id": "06",
@@ -110,7 +110,7 @@ const gamesData = [
   {
     "id": "07",
     "name": "ARKANOID",
-    "desc_en": "Break all bricks with an accelerating ball.",
+    "desc_en": "Break all the bricks; the ball gets faster with every wave.",
     "tags": [
       {
         "class": "game-tag tag-core",
@@ -121,7 +121,7 @@ const gamesData = [
       "screenshots/Arkanoid/A1.png",
       "screenshots/Arkanoid/A2_gif.gif"
     ],
-    "desc_tr": "Giderek hızlanan topla tüm tuğlaları kır."
+    "desc_tr": "Tüm tuğlaları kır; top her dalgada biraz daha hızlanır."
   },
   {
     "id": "08",
@@ -161,7 +161,7 @@ const gamesData = [
     "id": "10",
     "name": "SNAKE",
     "category": "Arcade",
-    "desc_en": "Grow your tail, don't hit the walls or yourself.",
+    "desc_en": "Grow your tail, don't hit the walls or yourself. After a while the arena starts to shrink; use the ghost and magnet powers to survive.",
     "tags": [
       {
         "class": "game-tag tag-core",
@@ -172,7 +172,7 @@ const gamesData = [
       "screenshots/Snake/S1.png",
       "screenshots/Snake/S2_gif.gif"
     ],
-    "desc_tr": "Kuyruğunu uzat, duvarlara ve kendine çarpma."
+    "desc_tr": "Kuyruğunu uzat, duvarlara ve kendine çarpma. Bir süre sonra alan daralmaya başlar; hayatta kalmak için hayalet ve mıknatıs güçlerini kullan."
   },
   {
     "id": "11",
@@ -223,7 +223,7 @@ const gamesData = [
     "id": "13",
     "name": "TOWER DEFENSE",
     "category": "Strategy",
-    "desc_en": "Wave-based strategy: place towers, upgrade them and call in the waves you manage.",
+    "desc_en": "Nine levels of wave-based strategy: place and upgrade towers, strike with lightning and call the next wave early.",
     "tags": [
       {
         "class": "game-tag tag-core",
@@ -236,13 +236,13 @@ const gamesData = [
       "screenshots/TowerDefense/T3_gif.gif",
       "screenshots/TowerDefense/T4_gif.gif"
     ],
-    "desc_tr": "Dalga tabanlı strateji: kule yerleştir, yükselt ve gelen dalgaları çağırarak yönet."
+    "desc_tr": "Dokuz bölümlük dalga tabanlı strateji: kule kur ve yükselt, yıldırım çarptır, sonraki dalgayı erken çağır."
   },
   {
     "id": "14",
     "name": "2048",
     "category": "Puzzle",
-    "desc_en": "Combine matching numbers to reach the 2048 tile.",
+    "desc_en": "Combine matching numbers to reach the 2048 tile, then keep going for a higher score.",
     "tags": [
       {
         "class": "game-tag tag-core",
@@ -253,13 +253,13 @@ const gamesData = [
       "screenshots/Game2048/2048_1.png",
       "screenshots/Game2048/2048_2_Gif.gif"
     ],
-    "desc_tr": "Aynı sayıları birleştirerek 2048 karosuna ulaşmaya çalışın."
+    "desc_tr": "Aynı sayıları birleştirerek 2048 karosuna ulaş, sonra daha yüksek puan için devam et."
   },
   {
     "id": "15",
     "name": "RHYTHM",
     "category": "Music",
-    "desc_en": "Keep up with the music beat and catch the falling neon notes.",
+    "desc_en": "Three songs: hit the falling neon notes on the beat. After a pause, a 3-2-1 countdown brings you back in.",
     "tags": [
       {
         "class": "game-tag tag-core",
@@ -270,7 +270,7 @@ const gamesData = [
       "screenshots/Rhythm/R1.png",
       "screenshots/Rhythm/R2_gif.gif"
     ],
-    "desc_tr": "Müziğin ritmine ayak uydurun ve neon notaları yakalayın."
+    "desc_tr": "Üç şarkı: düşen neon notaları ritimde yakala. Pause'dan dönerken 3-2-1 geri sayımı yapılır."
   }
 ];
 
@@ -293,7 +293,7 @@ const appsData = [
   {
     "id": "02",
     "name": "FLIGHT TRACKER",
-    "desc_en": "Near real-time flight tracking system. Track planes using the OpenSky Network API.",
+    "desc_en": "Near real-time air traffic on a satellite map, using the OpenSky Network API. Select an aircraft to see its flight path and route.",
     "tags": [
       {
         "class": "game-tag tag-core",
@@ -301,10 +301,10 @@ const appsData = [
       }
     ],
     "gallery": [
-      "screenshots/Flight/F1.png",
-      "screenshots/Flight/F2_gif.gif"
+      "screenshots/Flight/F3.png",
+      "screenshots/Flight/F4.png"
     ],
-    "desc_tr": "Yakın zamanlı uçuş takip sistemi. OpenSky Network API kullanarak uçakları izleyin."
+    "desc_tr": "OpenSky Network API ile uydu haritası üzerinde yakın zamanlı hava trafiği. Bir uçağı seçince uçtuğu yol ve rotası görünür."
   },
   {
     "id": "03",
@@ -319,14 +319,15 @@ const appsData = [
     "gallery": [
       "screenshots/Tools/T1.png",
       "screenshots/Tools/T2.png",
-      "screenshots/Tools/T3.png"
+      "screenshots/Tools/T3.png",
+      "screenshots/Tools/T4.png"
     ],
     "desc_tr": "Dört sekme: kronometre, alarmlı geri sayım, metronom ve joystick tanı ekranı."
   },
   {
     "id": "04",
     "name": "DRAW (ETCH-A-SKETCH)",
-    "desc_en": "Classic Etch-a-Sketch style drawing app. Change modes and draw in color.",
+    "desc_en": "Pixel drawing app with eight colors. The controls are shown on the OLED.",
     "tags": [
       {
         "class": "game-tag tag-core",
@@ -337,6 +338,6 @@ const appsData = [
       "screenshots/Draw/D1.png",
       "screenshots/Draw/D2_gif.gif"
     ],
-    "desc_tr": "Klasik Etch-a-Sketch tarzı çizim uygulaması. Modları değiştirerek renkli çizimler yapın."
+    "desc_tr": "Sekiz renkli piksel çizim uygulaması. Kontroller OLED ekranda görünür."
   }
 ];

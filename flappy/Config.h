@@ -24,6 +24,7 @@ constexpr float BASE_SPEED  = 45.0f;
 constexpr float MAX_SPEED   = 96.0f;
 constexpr int   NUM_PIPES   = 4;
 constexpr int   PIPE_DIST   = 56;
+constexpr int   PIPE_MAX_RISE = 36;  // Sonraki bosluk en fazla bu kadar yukarida olabilir
 
 // ============ Ground Constants ============
 constexpr int GROUND_H      = 12;

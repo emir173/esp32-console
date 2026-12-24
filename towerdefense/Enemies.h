@@ -2,7 +2,7 @@
 // ============================================================
 //  towerdefense/Enemies.h — Düşman Havuzu, Spawn ve Hareket
 //
-//  Sorumluluk: Düşman yapısı, sabit havuz (24 slot), dalga
+//  Sorumluluk: Düşman yapısı, sabit havuz (28 slot), dalga
 //  ölçekli spawn (HP + hız artışı) ve iki hareket modeli:
 //   - Yürüyenler: genişletilmiş yol (pathTiles) üzerinde lineer
 //   - Uçanlar: yolu YOK SAYAR, spawn'dan kaleye kuş uçuşu gider

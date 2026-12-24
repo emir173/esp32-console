@@ -63,6 +63,8 @@ constexpr int CHEST_MIN        = 1;                      // Kat başına min san
 constexpr int CHEST_MAX        = 3;                      // Kat başına max sandık
 constexpr int LOCKED_MIN_FLOOR = 2;                      // Kilitli kapı bu kattan itibaren çıkar
 constexpr int SPAWN_TRIES      = 30;                     // Nesne/düşman yerleştirme deneme sayısı
+constexpr int CA_MIN_AREA      = 150;                    // Mağara katı en az ulaşılabilir alan (tile)
+constexpr int CA_GEN_TRIES     = 8;                      // Küçük mağarada yeniden üretim deneme sayısı
 
 // Fog of War
 constexpr int FOG_RADIUS = 5;                            // Görüş yarıçapı (Manhattan, tile)
@@ -92,6 +94,8 @@ constexpr int8_t DIR_DY[4] = { -1, 0, 1, 0 };            // Yön → y delta
 
 // Girdi
 constexpr int      JOY_DEADZONE   = 500;                 // Joystick ölü bölge (ADC birimi)
+constexpr int      JOY_RELEASE    = 400;                 // İtili çubuk bunun altında bırakılmış sayılır (gürültü payı)
+constexpr int      JOY_AXIS_HYST  = 150;                 // Köşegende öbür eksene geçmek için gereken fark
 constexpr uint32_t MOVE_REPEAT_MS = 150;                 // Sürekli tutuşta tekrar aralığı
 constexpr uint32_t MENU_REPEAT_MS = 180;                 // Menü/envanter imleç tekrar aralığı
 
@@ -172,6 +176,7 @@ constexpr int PART_N_CHEST = 8;                          // Sandık açılışı
 //  SÜRELER (durum makinesi)
 // ------------------------------------------------------------
 constexpr uint32_t GAMEOVER_GUARD_MS = 600;              // GameOver girdi koruması
+constexpr uint32_t PAUSE_LOCK_MS     = 150;              // Pause açıldıktan sonra tuş kilidi
 constexpr uint32_t LEVEL_CLEAR_MS    = 2000;             // Kat geçiş ekranı süresi
 constexpr uint32_t MSG_DURATION_MS   = 1500;             // Oyun içi mesaj gösterim süresi
 constexpr uint32_t STANDALONE_MSG_MS = 800;              // "OS yok" bilgi ekranı süresi
@@ -404,7 +409,7 @@ constexpr int BOSSBAR_X = 20, BOSSBAR_Y = HUD_H + 1;
 constexpr int BOSSBAR_W = 100, BOSSBAR_H = 4;
 
 // ------------------------------------------------------------
-//  BÜYÜ SİSTEMİ — seviye 2'de açılır (BTN_D)
+//  BÜYÜ SİSTEMİ — seviye 2'de açılır (oyunda BTN_B)
 // ------------------------------------------------------------
 constexpr int MAX_SPELLS       = 5;
 constexpr int SPELLBOOK_LVL    = 2;                      // Büyü kitabı açılma seviyesi

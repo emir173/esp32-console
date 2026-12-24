@@ -78,7 +78,10 @@ public:
                             bwx + BRICK_W + BALL_RADIUS - bx);
                         float penetrationY = fminf(by + BALL_RADIUS - bwy,
                             bwy + BRICK_H + BALL_RADIUS - by);
-                        outBounceX = penetrationX < penetrationY;
+                        // Topun tugladan uzaklastigi ekseni cevirme.
+                        if (dx * (bx - prevBX) > 0.0f)      outBounceX = false;
+                        else if (dy * (by - prevBY) > 0.0f) outBounceX = true;
+                        else outBounceX = penetrationX < penetrationY;
                         outBounceY = !outBounceX;
                     }
                     return true;

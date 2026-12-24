@@ -47,8 +47,10 @@ int hp = INITIAL_HP;
 int kills = 0;
 int wave = 0;
 int highScore = 0;
+bool newRecord = false;    // Bu oyun rekoru kirdi: Game Over'da NEW BEST!
 float spawnTimer = INITIAL_SPAWN_T;
 float shootCD = 0;
+bool fireBlocked = false;  // Menuden gelen A basisi birakilana kadar ates etme
 
 // ============ Kamera ============
 float camYaw = 0;
@@ -97,10 +99,37 @@ void saveBestIfRecord() {
     }
 }
 
+// ============ Radar gonderimi ============
+// Tam sendBuffer() ~29 ms durdurur. Radar bir kez cizilir, kare basina bir satiri
+// (~2 ms) gonderilir; tur bitmeden yeniden cizilmez, boylece goruntuler karismaz.
+constexpr uint8_t RADAR_ROWS = 8;       // 8 px'lik satirlar
+constexpr uint8_t RADAR_COL = 4;        // radar x = 34..94: 4..11. karakter sutunlari
+constexpr uint8_t RADAR_COLS = 8;
+uint8_t radarRow = RADAR_ROWS;          // siradaki satir; RADAR_ROWS = tur bitti
+uint32_t lastRadarMs = 0;
+
+void sendRadarRow() {
+    if (radarRow >= RADAR_ROWS) return;
+    oled.updateDisplayArea(RADAR_COL, radarRow, RADAR_COLS, 1);
+    radarRow++;
+}
+
+// Pause'a girerken yarim kalan turu tamamla
+void finishRadar() {
+    while (radarRow < RADAR_ROWS) sendRadarRow();
+}
+
+void clearRadar() {
+    oled.clearBuffer();
+    oled.sendBuffer();
+    radarRow = RADAR_ROWS;
+}
+
 void enterGameMenu() {
     saveBestIfRecord();
     waveFanfare.active = false;
     state = ST_TITLE;
+    clearRadar();
 }
 
 void returnToOS() {
@@ -111,10 +140,12 @@ void returnToOS() {
 
 void finishGame() {
     hp = 0;
+    newRecord = score > 0 && score > highScore;
     saveBestIfRecord();
     waveFanfare.active = false;
     stateTimer = millis();
     state = ST_GAMEOVER;
+    clearRadar();
 }
 
 // ============================================================
@@ -262,6 +293,8 @@ void updateBullets(float dt) {
 
         for (int j = 0; j < MAX_OBJECTS; j++) {
             if (!objects[j].active) continue;
+            // Adim basinda merminin arkasinda kalan hedefi vurma.
+            if (v3dot(v3sub(objects[j].prevPos, previous), b.vel) <= 0) continue;
             Vec3 objectEnd = v3add(objects[j].prevPos,
                 v3mul(v3sub(objects[j].pos, objects[j].prevPos), dt > 0 ? step / dt : 0));
             float dist2 = v3segmentDist2(v3sub(previous, objects[j].prevPos),
@@ -482,6 +515,7 @@ void loop() {
             if (pressA) {
                 resetGame();
                 state = ST_PLAY;
+                fireBlocked = btnA;
                 playSound(NOTE_E5, 50);
             }
             else if (pressB) {
@@ -494,6 +528,7 @@ void loop() {
         {
             if (pressJoy) {
                 state = ST_PAUSE;
+                finishRadar();
                 playSound(NOTE_G4, 50);
                 break;
             }
@@ -504,7 +539,8 @@ void loop() {
 
             // Ates
             if (shootCD > 0) { shootCD -= dt; if (shootCD < 0) shootCD = 0; }
-            if ((btnA || pressA) && shootCD <= 0) {
+            if (!btnA || pressA) fireBlocked = false;
+            if (((btnA && !fireBlocked) || pressA) && shootCD <= 0) {
                 Vec3 dir = {0, 0, 1};
                 dir = rotateX(dir, camPitch);
                 dir = rotateY(dir, camYaw);
@@ -525,7 +561,7 @@ void loop() {
             updateObjects(dt);
             if (state == ST_GAMEOVER) {
                 drawGameOver(canvas, stars, MAX_STARS, camYaw, camPitch,
-                             score, kills, wave, highScore);
+                             score, kills, wave, highScore, newRecord);
                 checkScreenshot(canvas);
                 canvas.pushSprite(0, 0);
                 break;
@@ -535,14 +571,13 @@ void loop() {
             updateBooms(dt);
             updateDust(dt);
 
-            // Radar (OLED) — ~6Hz
-            {
-                static uint32_t lastRadarMs = 0;
-                if (now - lastRadarMs > 160) {
-                    drawRadar(oled, objects, MAX_OBJECTS, camYaw, now);
-                    lastRadarMs = now;
-                }
+            // Radar (OLED) — ~6Hz, kare basina bir satir
+            if (radarRow >= RADAR_ROWS && now - lastRadarMs > 160) {
+                drawRadar(oled, objects, MAX_OBJECTS, camYaw, now);
+                lastRadarMs = now;
+                radarRow = 0;
             }
+            sendRadarRow();
 
             // Cizim
             canvas.fillSprite(COL_BG);
@@ -562,12 +597,13 @@ void loop() {
         // ---- Oyun Bitti ----
         case ST_GAMEOVER:
             drawGameOver(canvas, stars, MAX_STARS, camYaw, camPitch,
-                         score, kills, wave, highScore);
+                         score, kills, wave, highScore, newRecord);
             checkScreenshot(canvas);
             canvas.pushSprite(0, 0);
             if (pressA && now - stateTimer > 600) {
                 resetGame();
                 state = ST_PLAY;
+                fireBlocked = btnA;
                 playSound(NOTE_D5, 50);
             }
             else if (pressB && now - stateTimer > 600) {
@@ -600,6 +636,7 @@ void loop() {
 
             if (pressA || pressJoy) {
                 state = ST_PLAY;
+                fireBlocked = btnA;
                 playSound(NOTE_D5, 40);
             }
             else if (pressB) {

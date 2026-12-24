@@ -63,6 +63,7 @@ struct InvaderGrid {
 
     void recalcSpeed(int wave) {
         float baseSpd = 7.5f + (float)(wave - 1) * 2.4f;
+        if (baseSpd > 30.0f) baseSpd = 30.0f;   // init() ile ayni tavan
         int total = ALIEN_ROWS * ALIEN_COLS;
         float speedMul = 1.0f + (float)(total - count) / (float)total * 2.5f;
         speed = baseSpd * speedMul;

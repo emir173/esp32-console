@@ -10,7 +10,7 @@
  *  OLED:   128x64, SH1106, I2C (U8g2)
  *  Flash:  16 MB  |  PSRAM: 8 MB (OPI)
  * ══════════════════════════════════════════════════════════════
- *  İçerik: 13 oyun + SISTEM satırı (AYARLAR, FLIGHT) = 15 öğe
+ *  İçerik: 15 oyun (GAMES) + 4 uygulama (APPS: SETTINGS, FLIGHT, TOOLS, DRAW) = 19 öğe
  *
  *  Sürüm geçmişi:
  *    V2.1 - AYARLAR sistemi, yüksek skor, playSound() sarmalayıcı
@@ -85,7 +85,7 @@ struct GameInfo {
 #define SETTINGS_INDEX 15  // AYARLAR'in carousel indeksi
 #define FLIGHT_INDEX 16    // FLIGHT'in carousel indeksi
 #define TOOLS_INDEX 17     // --- V3.1 --- TOOLS (Kronometre/Geri Sayim/Metronom) — launcher-ici, flash yok
-#define DRAW_INDEX 18      // --- V3.2 --- DRAW (Piksel cizim, SD'ye BMP) — launcher-ici, flash yok
+#define DRAW_INDEX 18      // --- V3.2 --- DRAW (Piksel cizim, SD kaydi yok) — launcher-ici, flash yok
 // Not: RGB_FIX() tft başlatılmadan çağrılamaz, renkler setup sonrası atanacak
 // Bu yüzden dizi global tanımlanır ama içerik initColorsAndGames() içinde doldurulur
 GameInfo games[GAME_COUNT];
@@ -93,9 +93,9 @@ GameInfo games[GAME_COUNT];
 // --- V3.0 EKLENTISI --- Kategori ve Satir Mimarisi
 #define ROW_COUNT 2
 struct Category {
-    const char* label;     // "OYUNLAR", "SISTEM"
-    uint8_t startIndex;    // 0 veya 10
-    uint8_t count;         // 10 veya 3
+    const char* label;     // "GAMES", "APPS"
+    uint8_t startIndex;    // 0 veya 15
+    uint8_t count;         // 15 veya 4
     uint8_t cursor;        // Satir ici secim
 };
 
@@ -126,7 +126,7 @@ int slideDistance = 0;       // Animasyon mesafesi (57px simetrik, merkez-merkez
 int slideStartX = 0;         // Animasyon baslangic scrollX degeri
 uint32_t slideStartTime = 0; // Animasyon baslangic zamani
 
-int carouselSel = 0;         // (GERIYE DONUK UYUMLULUK) Secili oyun indexi (0-12)
+int carouselSel = 0;         // (GERIYE DONUK UYUMLULUK) Secili oge indexi (0-18)
 bool oledReady = false;      // OLED başlatıldı mı?
 bool sdReady = false;
 bool framebufferReady = false;
@@ -298,7 +298,7 @@ void initColorsAndGames() {
     games[12].filename = "/towerdef.bin";
     games[12].primaryColor = RGB_FIX(100, 255, 100);
     games[12].dimColor = RGB_FIX(40, 100, 40);
-    games[12].hsKey = "hs_towerdef";
+    games[12].hsKey = "hs_towerdefense"; // Oyunun kullandigi anahtarla ayni olmali
 
     // --- V3.3 EKLENTISI --- 2048 (kayan karo bulmacasi)
     games[13].label = "2048";
@@ -335,7 +335,7 @@ void initColorsAndGames() {
     games[17].dimColor = RGB_FIX(0, 75, 65);
     games[17].hsKey = "";  // Tools icin skor yok
 
-    // --- V3.2 EKLENTISI --- DRAW (Piksel cizim, SD'ye BMP — launcher-ici, flash yok)
+    // --- V3.2 EKLENTISI --- DRAW (Piksel cizim, SD kaydi yok — launcher-ici, flash yok)
     games[18].label = "DRAW";
     games[18].filename = "/draw.bin";                // kullanilmaz (DRAW_INDEX ozel islenir), sadece placeholder
     games[18].primaryColor = RGB_FIX(210, 90, 235);  // Mor/magenta - sanat temasi
@@ -410,12 +410,46 @@ bool saveGameCache(const char* filename) {
     return ok;
 }
 
+// SD dosyasinin sonundaki 32 baytlik imaj ozeti, app1 icin kaydedilen ozetle ayni mi?
+// esp_partition_get_sha256 ekli ozeti dondurur; esit degilse hizli acilis onbellegi duser.
+// Yalniz tft.init() oncesi cagrilir (SD ile TFT ortak SPI).
+void invalidateCacheIfSdChanged() {
+    Preferences prefs;
+    if (!prefs.begin("os", true)) return;
+    String name = prefs.getString("last_game", "");
+    uint8_t saved[32];
+    bool have = name.length() > 0
+             && prefs.getBytes("game_sha", saved, sizeof(saved)) == sizeof(saved);
+    prefs.end();
+    if (!have) return;
+    File f = SD.open(name.c_str(), FILE_READ);
+    if (!f) return;                       // Dosya yoksa mevcut davranis kalir
+    uint8_t tail[32];
+    bool same = f.size() > sizeof(tail) && f.seek(f.size() - sizeof(tail))
+             && f.read(tail, sizeof(tail)) == sizeof(tail)
+             && memcmp(tail, saved, sizeof(tail)) == 0;
+    f.close();
+    if (!same) clearGameCache();
+}
+
+// Yukleme hatasi: OLED'de gosterilir, menu acilinca TFT'de de gosterilir (sabit dizgi).
+const char* bootFailMsg = nullptr;
+
 void bootError(const char* message) {
+    bootFailMsg = message;
     oled.clearBuffer();
     oled.drawStr(2, 24, message);
     oled.drawStr(2, 44, "Returning to menu...");
     oled.sendBuffer();
     delay(1500);
+}
+
+// TFT'de kirmizi hata mesaji (yalniz TFT ve framebuffer hazirken)
+void showLaunchError(const char* message) {
+    // fillScreen sprite'ta panelin dikey enini (128) kullanir, sagda 32 px menu kalirdi
+    fb.fillRect(0, 0, 160, 128, COL_BLACK); fb.setTextColor(COL_DANGER);
+    fb.setTextSize(1); fb.setCursor(8, 55); fb.print(message);
+    fb.pushSprite(0, 0); yieldWait(1200);
 }
 
 void runEarlyBootloader(const char* filename) {
@@ -565,8 +599,8 @@ void drawStatusBar() {
         fb.drawLine(sx + 5, 4, sx + 9, 9, COL_DANGER);
         fb.drawLine(sx + 9, 4, sx + 5, 9, COL_DANGER);
     }
-    // FPS Sayaci (Tam Ortada)
-    if (showFpsEnabled && currentFps >= 0) {
+    // FPS Sayaci (Tam Ortada) — yalniz olculmus deger varken
+    if (showFpsEnabled && currentFps > 0) {
         fb.setTextSize(1);
         fb.setTextColor(RGB_FIX(150, 150, 150), COL_BG_STATUS);
         fb.setCursor(64, 3); // Merkeze yakin
@@ -876,7 +910,7 @@ void drawGameLabel(int sel, int offsetY) {
 // Akış:
 //   1. Siyah ekran + lacivert gradient arka plan
 //   2. "E-OS" yazısı karakter karakter belirir (önce sönük, sonra beyaz)
-//   3. "v2.1" versiyon etiketi
+//   3. (versiyon etiketi kaldirildi; yalniz kisa bekleme)
 //   4. Genişleyen accent çizgi (orta noktadan dışa yayılır)
 //   5. 4 segmentli ilerleme çubuğu (her segment farklı nota ile)
 //   6. Fade-out: koyulaşan ekranlar → siyah
@@ -927,16 +961,23 @@ void renderFrameToSprite() {
     fb.pushSprite(0, 0);
     yield(); // SPI DMA transferi sonrasi FreeRTOS'a nefes
 
-    // FPS Hesaplama
-    frameCount++;
+    // FPS Hesaplama — yalniz kesintisiz cizim serisi olculur
     unsigned long now = millis();
-    if (now - lastFpsTime >= 1000) {
-        currentFps = frameCount;
+    static unsigned long lastRenderMs = 0;
+    if (now - lastRenderMs > 100) {
+        // Yeni seri: bekleme suresi sayilmaz, eski deger ekranda kalir
         frameCount = 0;
         lastFpsTime = now;
-        // Serial.print("FPS: ");
-        // Serial.println(currentFps);
+    } else {
+        // Kare araliklari sayilir; tek kaydirma (180 ms) da olculsun diye 150 ms pencere
+        frameCount++;
+        if (now - lastFpsTime >= 150) {
+            currentFps = (int)(frameCount * 1000UL / (now - lastFpsTime));
+            frameCount = 0;
+            lastFpsTime = now;
+        }
     }
+    lastRenderMs = now;
 
 
 
@@ -1154,20 +1195,20 @@ void updateOLED(int sel) {
 // --- V2.1 EKLENTİSİ --- AYARLAR MENÜSÜ (TFT POPUP)
 // ══════════════════════════════════════════════════════════════
 
-// Ayarlar popup'ı — Ses açma/kapama, NVS kayıt
-// openSettingsMenu — AYARLAR seçiliyken BTN_A'ya basınca açılan popup menü
+// Ayarlar popup'ı — Ses (OFF/LOW/HIGH), FPS, rekor sıfırlama, NVS kayıt
+// openSettingsMenu — SETTINGS seçiliyken BTN_A'ya basınca açılan popup menü
 //
 // Akış:
-//   1. Popup arka planı + başlık çiz
-//   2. Ses durumu satırını göster (AÇIK/KAPALI)
-//   3. Kullanıcı girişi bekle:
-//      - Joystick X (<>): sesi aç/kapat (toggle)
+//   1. Popup arka planı + başlık + 3 satır (Sound, FPS, Records) çiz
+//   2. Kullanıcı girişi bekle:
+//      - Joystick Y: satır seç; Joystick X: değeri değiştir (ses canlı önizlenir)
+//      - Records satırında A'yı 2 sn tut: sıfırlama A:Save'e kadar bekletilir
 //      - BTN_A: kaydet + NVS'e yaz + çık
-//      - BTN_B: iptal + çıkar (değişiklik kaybolur)
-//   4. Çıkışta carousel'i yeniden çiz
+//      - BTN_B: iptal + çık (değişiklik ve bekleyen sıfırlama kaybolur)
+//   3. Çıkışta carousel'i yeniden çiz (renderFrameToSprite)
 //
-// Parametre: yok (global soundEnabled okur/yazar)
-// Return: yok — çıkışta drawCarousel(true) çağrılır
+// Parametre: yok (global soundEnabled / showFpsEnabled okur/yazar)
+// Return: yok
 bool saveSettings(int volume, bool fps, bool resetRecords) {
     Preferences prefs;
     if (!prefs.begin("os", false)) return false;
@@ -1299,7 +1340,6 @@ void openSettingsMenu() {
         fb.setCursor(22, 108);
         fb.print("A: Save");
 
-        fb.setTextColor(COL_DARK_GRAY);
         fb.setCursor(84, 108);
         fb.print("B: Cancel");
 
@@ -1341,7 +1381,7 @@ void openSettingsMenu() {
                     osSetVolume(localVol);          // canli onizleme icin uygula
                     osBuzzerPlay(NOTE_A4, 40);      // yeni seviyede test bip (0'da sessiz)
                 } else if (settingsSel == 1) {
-                    localFps = !localFps;
+                    localFps = (jx > 0);   // sag=ON, sol=OFF; basili tutunca gidip gelmez
                     playSound(NOTE_A4, 25);
                 }
                 inputReceived = true;
@@ -1425,6 +1465,7 @@ void openSettingsMenu() {
                     if (exitMenu) {
                         if (!saveSettings(localVol, localFps, localReset)) {
                             fb.fillRect(20, 94, 120, 10, COL_BG_DARK);
+                            fb.setTextColor(COL_DANGER);   // son renk koyu griydi
                             fb.setCursor(22, 94); fb.print("NVS SAVE ERROR!");
                             fb.pushSprite(0, 0);
                             yieldWait(1000);
@@ -1461,15 +1502,15 @@ void openSettingsMenu() {
 // --- V3.1 EKLENTİSİ --- TOOLS MENÜSÜ (TFT POPUP — flash yok)
 // ══════════════════════════════════════════════════════════════
 //
-// 3 sekmeli araç uygulaması: Kronometre / Geri Sayım / Metronom.
+// 4 sekmeli araç uygulaması: Kronometre / Geri Sayım / Metronom / Joystick testi.
 // SETTINGS popup'ından farkı: BLOK EDEN input bekleme YOK — her karede zaman
 // güncellenir (kronometre sayarken/metronom çalarken donmaz). Butonlar kenar
 // tespiti ve debounce ile okunur; açılışta basılı tuşlar devralınmaz.
 //
 // Kontroller:
-//   C           : Sekme değiştir (SW → TIMER → METRO)
+//   C           : Sekme değiştir (SW → TIMER → METRO → JOY)
 //   A           : Başlat/Duraklat (kronometre, geri sayım, metronom)
-//   D           : Sıfırla (kronometre→0, geri sayım→ayarlı süre)
+//   D           : Sıfırla (kronometre→0, geri sayım→ayarlı süre, metronom→120 BPM, joystick testi)
 //   Joystick <> : Değer ayarla (geri sayım: ±30sn, metronom: ±5 BPM)
 //   B           : TOOLS'tan çık → carousel
 //
@@ -1546,7 +1587,7 @@ void openToolsMenu() {
                 lastAlarmBeep = 0;      // hemen ilk bip
             }
         }
-        // Alarm bip deseni (0.5sn'de bir çift bip) — A/D ile susturulana kadar
+        // Alarm bip deseni (0.5 sn'de bir tek bip) — A/D veya B ile susturulana kadar
         if (timerAlarm && (now - lastAlarmBeep > 500)) {
             lastAlarmBeep = now;
             playSound(NOTE_G5, 120);
@@ -1593,7 +1634,7 @@ void openToolsMenu() {
         if (tool == TOOL_SW) {
             // ─── Kronometre — MM:SS.d (onda bir) ───
             uint32_t el = swRun ? (swAccum + (now - swStart)) : swAccum;
-            uint32_t mm = (el / 60000) % 100;
+            uint32_t mm = el / 60000;   // 100 dk ve sonrasi da sigar (en cok 5 hane)
             uint32_t ss = (el / 1000) % 60;
             uint32_t td = (el / 100) % 10;
             snprintf(buf, sizeof(buf), "%02u:%02u.%u", (unsigned)mm, (unsigned)ss, (unsigned)td);
@@ -1744,21 +1785,21 @@ void openToolsMenu() {
 }
 
 // ══════════════════════════════════════════════════════════════
-// --- V3.2 EKLENTİSİ --- DRAW (PİKSEL ÇİZİM — TFT tuval + OLED HUD, SD'ye BMP)
+// --- V3.2 EKLENTİSİ --- DRAW (PİKSEL ÇİZİM — TFT tuval + OLED HUD, SD kaydı yok)
 // ══════════════════════════════════════════════════════════════
 //
 // TFT = saf tuval (üst palet şeridi + 40x28 hücre ızgara). OLED = kontrol/HUD
-// (koordinat, renk adı, tuş açıklamaları, kayıt mesajı). Launcher-içi, flash yok.
+// (koordinat, renk adı, tuş açıklamaları). Launcher-içi, flash yok.
 //
 // Kontroller:
 //   Joystick     : imleç (hücre hücre)
 //   A            : çiz (basılı tut + hareket = sürekli çizgi)
 //   D            : sil (basılı tut + hareket = sürekli silme)
 //   C            : renk döngüsü (8 renk)
-//   Joystick tık : SD'ye kaydet (/draw_N.bmp, 160x112 24-bit)
+//   Joystick tık : tuvali temizle
 //   B            : çık → carousel
 //
-// Kanvas `static` → oturum içinde korunur (çık/gir silmez); güç kesilince BMP'den geri gelir.
+// Kanvas `static` → oturum içinde korunur (çık/gir silmez); güç kesilince kaybolur.
 
 #define DRAW_PIX 4
 #define DRAW_GW  40         // ızgara genişliği (40*4=160)
@@ -1829,7 +1870,7 @@ void openDrawApp() {
         if (input.joy.pressed) {
             memset(grid, DRAW_EMPTY, sizeof(grid));
             hudDirty = true;
-            playSound(NOTE_F4, 30); delay(30); playSound(NOTE_C4, 40); osBuzzerOff();
+            playSound(NOTE_F4, 30); delay(30); playSound(NOTE_C4, 40); // ikinci nota kendisi susar
         }
 
         // ══════════════ TFT ÇİZİM ══════════════
@@ -1895,19 +1936,23 @@ void openDrawApp() {
 //   2. Bootloader magic kontrolü (RTC'den) — flashlama moduna geç?
 //   3. Pin modlarını ayarla (butonlar, buzzer, SPI CS)
 //   4. SPI + SD kart başlat
-//   5. Bootloader moduysa: runEarlyBootloader() çağır
+//   5. Bootloader moduysa: runEarlyBootloader() çağır; değilse SD önbellek kontrolü
+//      ve OLED başlat/uyut (ikisi de TFT'den önce)
 //   6. TFT başlat + renk paleti + oyun listesi doldur
 //   7. NVS'ten ses ayarını oku
 //   8. Joystick kalibrasyonu
 //   9. Boot animasyonu
-//  10. OLED başlat + ilk carousel çizimi
+//  10. Varsa yükleme hatasını TFT'de göster + ilk carousel çizimi
 // Parametre: yok
 // Return: yok (Arduino setup imzası)
+// Kabul bandi gezinme esiginden (500) dar: kayik merkez menuyu kendi kendine kaydirmasin.
+constexpr int JOY_CAL_MIN = 1800, JOY_CAL_MAX = 2300;
+
 void calibrateLauncherJoystick() {
     uint32_t start = millis();
     int x = analogRead(JOY_X), y = analogRead(JOY_Y);
     bool warningShown = false;
-    while (x < 1400 || x > 2600 || y < 1400 || y > 2600) {
+    while (x < JOY_CAL_MIN || x > JOY_CAL_MAX || y < JOY_CAL_MIN || y > JOY_CAL_MAX) {
         if (!warningShown) {
             fb.fillScreen(COL_BLACK); fb.setTextColor(COL_DANGER);
             fb.setTextSize(1); fb.setCursor(23, 60);
@@ -1927,7 +1972,7 @@ void calibrateLauncherJoystick() {
     long sumX = 0, sumY = 0;
     for (int i = 0; i < 10; i++) {
         x = analogRead(JOY_X); y = analogRead(JOY_Y);
-        if (x < 1400 || x > 2600 || y < 1400 || y > 2600) {
+        if (x < JOY_CAL_MIN || x > JOY_CAL_MAX || y < JOY_CAL_MIN || y > JOY_CAL_MAX) {
             joyCenterX = joyCenterY = 2048;
             return;
         }
@@ -1987,7 +2032,17 @@ void setup() {
     if (enterBootloader && sdReady) {
         runEarlyBootloader(flashTarget);
         // Bu fonksiyon ya ESP.restart() ile çıkar ya da return ile normale döner
+    } else if (enterBootloader) {
+        bootFailMsg = "NO SD CARD!";   // Yukleme istendi ama SD okunamadi
     }
+    // SD yalniz TFT baslamadan okunur (ortak SPI); son oyunun dosyasi degistiyse onbellegi dusur.
+    // Hatali yuklemeden sonra da bakilir: kart konsol acikken yenilenmis olabilir.
+    if (sdReady) invalidateCacheIfSdChanged();
+
+    // Oyundan kalan OLED icerigini acilis animasyonu boyunca gosterme
+    oled.begin();
+    oled.setPowerSave(1);
+    oledReady = true;
 
     // ─── BÖLÜM 6: TFT başlatma + joystick switch pini ───
     tft.init(); tft.setRotation(1); tft.setSwapBytes(true); tft.fillScreen(TFT_BLACK);
@@ -2009,12 +2064,11 @@ void setup() {
     // ═══ BÖLÜM 9: PREMİUM BOOT ANİMASYONU ═══
     drawBootAnimation();
 
-    // ─── BÖLÜM 10: OLED başlat + ilk carousel çizimi ───
-    // OLED başlatma
-    oled.begin();
-    oledReady = true; // Artık OLED çizim fonksiyonları güvenle çağrılabilir
+    // ─── BÖLÜM 10: ilk carousel çizimi (OLED TFT'den önce başlatıldı) ───
+    // Yukleme hatasi olduysa TFT'de de goster (OLED mesaji kacirilabilir)
+    if (bootFailMsg) showLaunchError(bootFailMsg);
 
-    // İlk carousel çizimi — fullRedraw=true (frame dahil)
+    // İlk carousel çizimi (status bar dahil)
     renderFrameToSprite();
     menuInput.reset(millis());
     updateOLED(carouselSel); // OLED'i uyku moduna al (güç tasarrufu)
@@ -2038,9 +2092,7 @@ void launchGame(uint8_t index) {
     const char* filename = games[index].filename;
     bool fastBoot = cachedGameMatches(filename);
     if (!fastBoot && !sdReady) {
-        fb.fillScreen(COL_BLACK); fb.setTextColor(COL_DANGER);
-        fb.setTextSize(1); fb.setCursor(8, 55); fb.print("NO SD CARD!");
-        fb.pushSprite(0, 0); yieldWait(1200);
+        showLaunchError("NO SD CARD!");
         return;
     }
     drawLaunchAnimation(index, fastBoot);
@@ -2051,7 +2103,8 @@ void launchGame(uint8_t index) {
             return;
         }
         // Activation failed: reload from SD instead of blindly restarting.
-        if (!clearGameCache() || !sdReady) return;
+        if (!clearGameCache()) { showLaunchError("NVS WRITE ERROR!"); return; }
+        if (!sdReady) { showLaunchError("NO SD CARD!"); return; }
     }
     bootModeMagic = 0xDEADBEEF;
     strncpy(bootFilename, filename, sizeof(bootFilename) - 1);

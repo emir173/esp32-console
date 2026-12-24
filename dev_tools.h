@@ -51,6 +51,11 @@
 #include <atomic>          // std::atomic<bool> _forceKey (Core1 -> Core0 keyframe talebi)
 #include <string.h>        // memcmp / memcpy (delta satir karsilastirma)
 
+// Yalniz cihaz testi derlemesi (tests/cihaz/cihaz.py): USB'den sanal tus/joystick.
+#ifdef EOS_TEST
+  #include "tests/cihaz/cihaz_test.h"
+#endif
+
 
 
 // ============ Screenshot Renk Modlari ============
@@ -432,6 +437,9 @@ inline void startFrameDumper() {
     Serial.setTxTimeoutMs(250);
 #endif
     if (!FrameDump.begin()) log_e("Frame dumper initialization failed");
+#ifdef EOS_TEST
+    eostest::basla();
+#endif
 }
 
 
@@ -453,8 +461,13 @@ inline uint32_t getDevMillis() {
 }
 
 inline void _handleSerialCommands(uint16_t *buf, int w, int h) {
+#ifdef EOS_TEST
+    eostest::kareSay();
+    if (char c = eostest::kareKomutu.exchange(0)) {   // seri portu test gorevi okur
+#else
     if (Serial.available() > 0) {
         char c = Serial.read();
+#endif
         if (c == 's') {
             if (FrameDump.failed()) FrameDump.resetGifCount();
             _dumpFrameUSB(buf, w, h, false);

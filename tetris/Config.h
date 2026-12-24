@@ -45,6 +45,7 @@ constexpr unsigned long LINE_CLEAR_FLASH_MS = 80;   // Yanip sonme periyodu
 
 // ============ Ekranlar Arasi Kilit ============
 constexpr unsigned long GAMEOVER_LOCK_MS = 600;  // GameOver'da yanlis basmayi engelle
+constexpr unsigned long PAUSE_LOCK_MS    = 150;  // Pause acilirken oyun tusu menuye sizmasin
 
 // ============ Skorlama ============
 constexpr int SCORE_TABLE[5] = { 0, 100, 300, 500, 800 };  // 0-4 satir (seviye carpanli)

@@ -10,6 +10,7 @@
 extern uint8_t mapData[MAP_H][MAP_W];
 extern int camX;
 extern int curLevel;
+extern int levelStartScore, levelStartCoins;
 extern float gameDT;
 extern GameState state;
 extern uint32_t stateTimer;
@@ -48,6 +49,9 @@ struct FlagFanfare {
 };
 
 extern FlagFanfare fanfare;
+
+// Oyuncunun alt kenarı, bu karenin dikey hareketinden önce (ezme kontrolü için).
+inline float plrPrevBottom = 0.0f;
 
 // ============ Harita Yardımcıları ============
 inline uint8_t getTile(int col, int row) {
@@ -90,6 +94,18 @@ inline void loadLevel(int lvl) {
         }
     }
 
+    // Devriye sınırını düşmanın durduğu zemine daralt (harita artık dolu).
+    for (int i = 0; i < numEnemies; i++) {
+        Enemy& e = enemies[i];
+        int c = tileCoord(e.x), r = tileCoord(e.y);
+        if (!isSolid(c, r + 1)) continue; // Havada tasarlanmışsa eski sınır kalır.
+        int l = c, rt = c;
+        while (l > c - 3 && !isSolid(l - 1, r) && isSolid(l - 1, r + 1)) l--;
+        while (rt < c + 3 && !isSolid(rt + 1, r) && isSolid(rt + 1, r + 1)) rt++;
+        e.boundL = l * TILE;
+        e.boundR = (rt + 1) * TILE - 7;
+    }
+
     plr.x = 2 * TILE;
     plr.y = 14 * TILE;
     plr.vx = 0; plr.vy = 0;
@@ -99,6 +115,10 @@ inline void loadLevel(int lvl) {
     plr.jumpBuf = 0.0f;
     plr.coyoteT = 0.0f;
     camX = 0;
+
+    // Ölümde bölüm başına dönülecek değerler
+    levelStartScore = plr.score;
+    levelStartCoins = plr.coins;
 }
 
 inline void resetGame() {
@@ -137,6 +157,7 @@ inline void updatePhysics() {
     float dy = plr.vy * gameDT;
     int stepsY = max(1, (int)ceilf(fabsf(dy)));
     plr.grounded = false;
+    plrPrevBottom = plr.y + PH;
     for (int i = 0; i < stepsY; i++) {
         plr.y += dy / stepsY;
         bool falling = plr.vy >= 0;
@@ -206,7 +227,10 @@ inline void updateEnemies() {
         bool overlapY = plr.y + PH > e.y && plr.y < e.y + 7;
 
         if (overlapX && overlapY) {
-            if (plr.vy > 0 && plr.y + PH < e.y + 5) {
+            // Yavaş karede 5 px'lik pencere atlanabilir veya zemine değilmiş olabilir:
+            // kareye düşmanın üstünde başlayan oyuncu yine ezer.
+            bool fromAbove = plrPrevBottom <= e.y;
+            if (fromAbove || (plr.vy > 0 && plr.y + PH < e.y + 5)) {
                 e.active = false;
                 plr.vy = JUMP_VEL * 0.6f;
                 plr.grounded = false;

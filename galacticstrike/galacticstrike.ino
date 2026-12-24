@@ -191,10 +191,8 @@ void setup() {
         return;
     }
 
-    // 10) Joystick kalibrasyon
+    // 10) Joystick kalibrasyon: kol birakilana kadar bekle (B/C: OS)
     bool warn = false;
-    bool calibrationTimedOut = false;
-    uint32_t calibrationStart = millis();
     while (analogRead(JOY_X) < 1400 || analogRead(JOY_X) > 2600 ||
            analogRead(JOY_Y) < 1400 || analogRead(JOY_Y) > 2600) {
         if (!warn) {
@@ -204,18 +202,10 @@ void setup() {
             warn = true;
         }
         if (!digitalRead(BTN_B) || !digitalRead(BTN_C)) returnToOS();
-        if (millis() - calibrationStart >= 5000) {
-            calibrationTimedOut = true;
-            break;
-        }
         delay(50);
     }
     if (warn) { tft.fillScreen(TFT_BLACK); delay(300); }
-    if (calibrationTimedOut) {
-        joyCenterX = joyCenterY = 2048;
-    } else {
-        osCalibrateJoystick(joyCenterX, joyCenterY);
-    }
+    osCalibrateJoystick(joyCenterX, joyCenterY);
 
     // 11) Rastgele tohum
     randomSeed(analogRead(JOY_Y) ^ (analogRead(JOY_X) << 8) ^ micros());

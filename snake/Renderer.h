@@ -108,7 +108,7 @@ inline void drawArenaWalls(TFT_eSprite& canvas, int arenaInset, unsigned long sh
 
         unsigned long now = millis();
         float pulse = 0.5f + 0.5f * sinf((float)now * 0.010f);
-        bool flashing = (now < shrinkFlashEndMs);
+        bool flashing = timerActive(now, shrinkFlashEndMs);
         float base = flashing ? (0.55f + 0.45f * pulse)
                               : (0.25f + 0.35f * pulse);
         uint16_t wallCol = scaleColor565(TFT_RED, base);
@@ -359,7 +359,9 @@ inline void drawPopup(TFT_eSprite& canvas, int px, int py, float timer, int pts)
     canvas.setTextSize(1);
 
     // Clamp X coordinate to prevent text wrapping on the right edge of the screen
-    int textW = (pts >= 10 || pts <= -10) ? 18 : 12; // "+20" is 3 chars = 18px. "+5" is 2 chars = 12px.
+    char text[12];
+    snprintf(text, sizeof(text), (pts > 0) ? "+%d" : "%d", pts);
+    int textW = (int)strlen(text) * 6 + 1; // +1: golge payi
     int startX = px - 6;
     if (startX + textW > SCR_W) startX = SCR_W - textW;
     if (startX < 0) startX = 0;
@@ -367,8 +369,7 @@ inline void drawPopup(TFT_eSprite& canvas, int px, int py, float timer, int pts)
     // Text Shadow
     canvas.setTextColor(TFT_BLACK);
     canvas.setCursor(startX + 1, floatY + 1);
-    if (pts > 0) canvas.print("+");
-    canvas.print(pts);
+    canvas.print(text);
 
     // Text
     if (pts < 0)       canvas.setTextColor(COL_POISON);
@@ -376,8 +377,7 @@ inline void drawPopup(TFT_eSprite& canvas, int px, int py, float timer, int pts)
     else                canvas.setTextColor(TFT_YELLOW);
 
     canvas.setCursor(startX, floatY);
-    if (pts > 0) canvas.print("+");
-    canvas.print(pts);
+    canvas.print(text);
 }
 
 // ============================================================
@@ -494,8 +494,11 @@ inline void drawMenu(TFT_eSprite& canvas, int highScore) {
 
     // High score
     canvas.setTextColor(TFT_YELLOW);
-    canvas.setCursor(MENU_RECORD_X, MENU_RECORD_Y);
-    canvas.printf("Best: %d", highScore);
+    char best[20];
+    snprintf(best, sizeof(best), "Best: %d", highScore);
+    int bestX = SCR_W - (int)strlen(best) * 6;   // 7+ haneli rekor sag kenardan tasmasin
+    canvas.setCursor(bestX < MENU_RECORD_X ? bestX : MENU_RECORD_X, MENU_RECORD_Y);
+    canvas.print(best);
 }
 
 // ============================================================

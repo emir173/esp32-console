@@ -268,6 +268,7 @@ void startNewWave() {
     invaders.init(wave);
     bunkers.init();
     projectiles.clear();
+    particles.clear();
 }
 
 // ============================================================
@@ -530,6 +531,8 @@ void loop() {
                             player.lives, currentFPS, showFps);
             drawPauseOverlay(canvas);
             presentFrame();
+            // Pause ile neredeyse ayni anda basilan tus menu komutu sayilmasin
+            if (now - pauseMs < PAUSE_LOCK_MS) break;
             if (pressA || pressJoy) {
                 resumeGame();
             }

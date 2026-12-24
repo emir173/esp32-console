@@ -69,7 +69,8 @@ constexpr float BRAKE_FORCE = 32.0f;
 constexpr float DRAG        = 4.0f;
 constexpr float STEER_RATE  = 1.2f;
 constexpr float MAX_SPEED   = 30.0f;
-constexpr float GRASS_SLOW  = 12.0f;
+constexpr float GRASS_MAX   = 15.0f;   // Cimde hiz tavani
+constexpr float GRASS_DECEL = 30.0f;   // Tavanin ustunde cimde yavaslama
 
 // ============ Motor Sesi Frekanslari (surekli ton, NOTE_* kapsamina girmez) ============
 constexpr int MOTOR_GAS_FREQ   = 205;
@@ -79,6 +80,10 @@ constexpr int MOTOR_IDLE_FREQ  = 165;
 constexpr float AI_NORMAL_SPEED = 30.0f;
 constexpr float AI_FAST_SPEED   = 36.0f;
 constexpr float AI_SLOW_SPEED   = 24.0f;
+// Ondeyken: oyuncunun son hizindan (30) yavas, hata yapan oyuncu yetisebilsin.
+// Iki rakip farkli hiz ve seritte: birbirinden ayrilirlar, 2. bitirmek de mumkun olur.
+constexpr float AI_AHEAD_SPEED[NUM_AI] = { 28.5f, 27.0f };
+constexpr float AI_LANE[NUM_AI]        = { 5.0f, -5.0f };   // orta cizgiden sapma, + disari
 
 // ============ Pist Viraj Dalgalanmasi (inline fonksiyon — #define yerine) ============
 inline float TRK_WOB(float rad) {

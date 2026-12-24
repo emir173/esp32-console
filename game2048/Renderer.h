@@ -47,7 +47,7 @@ inline void drawTile(TFT_eSprite &cv, int px, int py, uint8_t v, int inflate = 0
     int ts = (strlen(buf) <= 2) ? 2 : 1;
     cv.setTextSize(ts);
     cv.setTextColor(tileTextColor(v));
-    int tw = cv.textWidth(buf);
+    int tw = cv.textWidth(buf) - ts;   // son harfin bos araligi ortalamayi kaydirmasin
     int th = ts * 8;
     cv.setCursor(px + (CELL - tw) / 2, py + (CELL - th) / 2 + 1);
     cv.print(buf);
@@ -146,7 +146,7 @@ inline void drawPanel(TFT_eSprite &cv, long score, long best, uint8_t maxV,
         tileValueStr(maxV, buf, sizeof(buf));
         cv.setTextSize(1);
         cv.setTextColor(tileTextColor(maxV));
-        int tw = cv.textWidth(buf);
+        int tw = cv.textWidth(buf) - 1;
         cv.setCursor(mx + (MINI_TILE - tw) / 2, my + (MINI_TILE - 8) / 2 + 1);
         cv.print(buf);
     }

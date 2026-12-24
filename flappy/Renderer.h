@@ -16,8 +16,8 @@ inline void drawSky(TFT_eSprite& canvas) {
 // ============================================================
 inline void drawClouds(TFT_eSprite& canvas, float cloudOffset) {
     int off = (int)cloudOffset;
-    int cx1 = 200 - (off % 220);
-    int cx2 = 330 - (off % 350);
+    int cx1 = 200 - (off % 230);
+    int cx2 = 330 - (off % 355);
 
     canvas.fillCircle(cx1,      18, 7, TFT_WHITE);
     canvas.fillCircle(cx1 + 10, 15, 9, TFT_WHITE);
@@ -202,6 +202,9 @@ inline void drawScore(TFT_eSprite& canvas, int score, float popupTimer, int curr
         if (t > SCORE_POPUP_DUR) t = SCORE_POPUP_DUR;
         float alpha = t / SCORE_POPUP_DUR;  // 1.0 = just scored, 0.0 = fading out
         int floatY = birdY - 15 - (int)((1.0f - alpha) * 20.0f);
+        // Ustten tasmasin; 4+ haneli puan "+1"in sutununa uzaninca altinda kalsin.
+        int minY = (sx < BIRD_X + 37) ? 22 : 0;
+        if (floatY < minY) floatY = minY;
         // Use size 2 for first 60% of duration, then size 1 for fade-out
         int popSize = (alpha > 0.4f) ? 2 : 1;
 

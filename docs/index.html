@@ -1,20 +1,20 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
   <meta charset="utf-8"/>
   <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
   <title>E-OS — Handheld Console</title>
   
   <!-- SEO & Social Meta Tags -->
-  <meta name="description" content="ESP32-S3 üzerinde çift ekranlı bir el konsolu — 15 oyun."/>
-  <meta property="og:title" content="E-OS — ESP32 El Konsolu" />
-  <meta property="og:description" content="ESP32-S3 üzerinde çift ekranlı bir el konsolu — 15 oyun." />
+  <meta name="description" content="A dual-screen ESP32-S3 handheld console with 15 games."/>
+  <meta property="og:title" content="E-OS — ESP32 Handheld Console" />
+  <meta property="og:description" content="A dual-screen ESP32-S3 handheld console with 15 games." />
   <meta property="og:image" content="https://emir173.github.io/esp32-console/images/Front.jpg" />
   <meta property="og:url" content="https://emir173.github.io/esp32-console/" />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="E-OS — ESP32 El Konsolu" />
-  <meta name="twitter:description" content="ESP32-S3 üzerinde çift ekranlı bir el konsolu — 15 oyun." />
+  <meta name="twitter:title" content="E-OS — ESP32 Handheld Console" />
+  <meta name="twitter:description" content="A dual-screen ESP32-S3 handheld console with 15 games." />
   <meta name="twitter:image" content="https://emir173.github.io/esp32-console/images/Front.jpg" />
   <link rel="canonical" href="https://emir173.github.io/esp32-console/" />
 
@@ -30,12 +30,12 @@
     <div class="nav-inner">
       <div class="nav-logo"><span class="dot">●</span> E-OS</div>
       <div class="nav-links">
-        <a href="#mimari" data-i18n="nav.arch">Mimari</a>
-        <a href="#oyunlar" data-i18n="nav.games">Oyunlar</a>
-        <a href="#yol-haritasi" data-i18n="nav.roadmap">Yol Haritası</a>
+        <a href="#mimari" data-i18n="nav.arch">Architecture</a>
+        <a href="#oyunlar" data-i18n="nav.games">Games</a>
+        <a href="#yol-haritasi" data-i18n="nav.roadmap">Roadmap</a>
       </div>
       <div style="display:flex; gap:12px; align-items:center;">
-        <a href="#" id="lang-switcher" style="font-family:var(--mono); font-size:12px; color:var(--paper-dim); text-decoration:none; border:1px solid var(--line); padding:4px 8px; border-radius:3px;">🇬🇧 EN</a>
+        <a href="#" id="lang-switcher" style="font-family:var(--mono); font-size:12px; color:var(--paper-dim); text-decoration:none; border:1px solid var(--line); padding:4px 8px; border-radius:3px;">🇹🇷 TR</a>
         <a class="nav-cta" href="https://github.com/emir173/esp32-console" rel="noopener" target="_blank" data-i18n="nav.github">GitHub →</a>
       </div>
     </div>
@@ -45,44 +45,44 @@
     <!-- ============ HERO ============ -->
     <section class="hero reveal">
       <div>
-        <h1 class="hero-title" data-i18n="hero.title">ESP32 <span class="accent">el konsolu</span></h1>
-        <p class="hero-desc" data-i18n="hero.desc">Tek kart, iki ekran. Bir çekirdek arka planda oyun matematiğini ve fizikleri hesaplarken, diğeri sadece grafikleri çizer. 15 farklı oyun, sıfır takılma.</p>
+        <h1 class="hero-title" data-i18n="hero.title">ESP32 <span class="accent">handheld console</span></h1>
+        <p class="hero-desc" data-i18n="hero.desc">Dual-screen ESP32 handheld console running 15 games on a dual-core operating system.</p>
         <ul class="hero-features">
-          <li><span class="check">✓</span> <span data-i18n="hero.f1">Custom RTOS Scheduler</span></li>
+          <li><span class="check">✓</span> <span data-i18n="hero.f1">FreeRTOS Tasks</span></li>
           <li><span class="check">✓</span> <span data-i18n="hero.f2">Triple Buffer Rendering</span></li>
           <li><span class="check">✓</span> <span data-i18n="hero.f3">15 Native Games</span></li>
           <li><span class="check">✓</span> <span data-i18n="hero.f4">Dual-Core Architecture</span></li>
           <li><span class="check">✓</span> <span data-i18n="hero.f5">OTA Bootloader</span></li>
         </ul>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="#mimari" data-i18n="hero.btn_arch">Mimariyi İncele</a>
-          <a class="btn btn-ghost" href="https://github.com/emir173/esp32-console" rel="noopener" target="_blank" data-i18n="hero.btn_code">Kaynak Kod</a>
+          <a class="btn btn-primary" href="#mimari" data-i18n="hero.btn_arch">View Architecture</a>
+          <a class="btn btn-ghost" href="https://github.com/emir173/esp32-console" rel="noopener" target="_blank" data-i18n="hero.btn_code">Source Code</a>
         </div>
       </div>
       <div class="hero-frame">
-        <img alt="E-OS konsol ön görünüm" src="images/Front.jpg"/>
+        <img alt="Front view of the E-OS console" src="images/Front.jpg"/>
       </div>
     </section>
 
     <div class="spec-strip">
-      <div class="spec-cell"><div class="spec-label" data-i18n="spec.cpu_lbl">İşlemci</div><div class="spec-val">Dual-Core 240MHz</div></div>
-      <div class="spec-cell"><div class="spec-label" data-i18n="spec.mem_lbl">Bellek</div><div class="spec-val">16MB Flash / 8MB PSRAM</div></div>
-      <div class="spec-cell"><div class="spec-label" data-i18n="spec.scr_lbl">Ekranlar</div><div class="spec-val">160×128 TFT + 128×64 OLED</div></div>
-      <div class="spec-cell"><div class="spec-label" data-i18n="spec.lang_lbl">Dil</div><div class="spec-val">C/C++ · Arduino Fw</div></div>
-      <div class="spec-cell"><div class="spec-label" data-i18n="spec.sd_lbl">Depolama</div><div class="spec-val">MicroSD (SPI)</div></div>
-      <div class="spec-cell"><div class="spec-label" data-i18n="spec.audio_lbl">Ses</div><div class="spec-val" data-i18n="spec.audio_val">Pasif Buzzer</div></div>
+      <div class="spec-cell"><div class="spec-label" data-i18n="spec.cpu_lbl">Processor</div><div class="spec-val">Dual-Core 240MHz</div></div>
+      <div class="spec-cell"><div class="spec-label" data-i18n="spec.mem_lbl">Memory</div><div class="spec-val">16MB Flash / 8MB PSRAM</div></div>
+      <div class="spec-cell"><div class="spec-label" data-i18n="spec.scr_lbl">Displays</div><div class="spec-val">160×128 TFT + 128×64 OLED</div></div>
+      <div class="spec-cell"><div class="spec-label" data-i18n="spec.lang_lbl">Language</div><div class="spec-val">C/C++ · Arduino Fw</div></div>
+      <div class="spec-cell"><div class="spec-label" data-i18n="spec.sd_lbl">Storage</div><div class="spec-val">MicroSD (SPI)</div></div>
+      <div class="spec-cell"><div class="spec-label" data-i18n="spec.audio_lbl">Audio</div><div class="spec-val" data-i18n="spec.audio_val">Passive Buzzer</div></div>
     </div>
   </div>
 
   <!-- ============ ORIGIN & CHALLENGES ============ -->
   <section id="story" class="reveal" style="margin-bottom: 80px;">
     <div class="wrap">
-      <div class="eyebrow" data-i18n="story.eyebrow">HİKAYE</div>
-      <h2 class="section-title" data-i18n="story.title">Neden yaptım?</h2>
+      <div class="eyebrow" data-i18n="story.eyebrow">THE STORY</div>
+      <h2 class="section-title" data-i18n="story.title">Why I built this.</h2>
       <p class="section-sub" data-i18n="story.desc" style="margin-bottom: 60px;">I wanted to see how far an ESP32 could go without relying on external graphics hardware or a traditional operating system.</p>
       
-      <div class="eyebrow" data-i18n="story.challenges_eyebrow">MÜHENDİSLİK ZORLUKLARI</div>
-      <h2 class="section-title" data-i18n="story.challenges_title">En büyük engeller.</h2>
+      <div class="eyebrow" data-i18n="story.challenges_eyebrow">ENGINEERING CHALLENGES</div>
+      <h2 class="section-title" data-i18n="story.challenges_title">Biggest hurdles.</h2>
       <div class="challenges-grid">
         <div class="challenge-card">
           <div class="challenge-title" data-i18n="story.c1_t">Shared SPI Bus</div>
@@ -109,8 +109,8 @@
   <!-- ============ SCHEMATIC ============ -->
   <section class="schematic-section" id="pinout">
     <div class="wrap">
-      <div class="eyebrow" data-i18n="schem.eyebrow">DEVRE ŞEMASI</div>
-      <h2 class="section-title" data-i18n="schem.title">Pin bağlantıları.</h2>
+      <div class="eyebrow" data-i18n="schem.eyebrow">CIRCUIT SCHEMATIC</div>
+      <h2 class="section-title" data-i18n="schem.title">Pinout connections.</h2>
       <div class="schematic-board">
         <div class="schematic-svg-wrap">
           <svg id="schemSvg" style="width:100%; height:auto; display:block;" viewbox="0 0 760 340">
@@ -124,11 +124,8 @@
           </svg>
         </div>
         <div class="pin-readout">
-          <div class="pin-readout-label" data-i18n="schem.readout_lbl">// seçili hat</div>
-          <div class="pin-readout-val" id="pinReadout" data-i18n="schem.readout_val">
-            Üstteki şemada bir düğüme dokun veya gezin.
-            <span class="pin-detail">Her düğüm gerçek GPIO atamasını ve paylaşılan hat varsa hangi modüllerle paylaşıldığını gösterir.</span>
-          </div>
+          <div class="pin-readout-label" data-i18n="schem.readout_lbl">// selected line</div>
+          <div class="pin-readout-val" id="pinReadout" data-i18n="schem.readout_val">Hover or tap on a node in the schematic above. <span class="pin-detail">Each node shows the actual GPIO mapping and shared modules if applicable.</span></div>
         </div>
       </div>
     </div>
@@ -137,22 +134,22 @@
   <div class="wrap">
     <!-- ============ ARCHITECTURE ============ -->
     <section id="mimari">
-      <div class="eyebrow" data-i18n="arch.eyebrow">ÇİFT ÇEKİRDEK MİMARİSİ</div>
-      <h2 class="section-title" data-i18n="arch.title">Core 0 hesaplar. Core 1 çizer.<br/>Hiçbiri birbirini bekletmez.</h2>
-      <p class="section-sub" data-i18n="arch.desc">Tüm yük iki çekirdeğe dengeli şekilde paylaştırıldı. Oyunun zorlu matematiğini ve fiziklerini arka planda Core 0 hesaplarken, Core 1 sadece ekrana kusursuz ve akıcı görüntüler çizmeye odaklanır.</p>
+      <div class="eyebrow" data-i18n="arch.eyebrow">DUAL-CORE ARCHITECTURE</div>
+      <h2 class="section-title" data-i18n="arch.title">Core 0 computes. Core 1 renders.<br/>Neither waits for the other.</h2>
+      <p class="section-sub" data-i18n="arch.desc">DOOM uses this design: Core 0 handles the heavy game logic and physics while Core 1 draws to the screen. The other games use their own rendering loops.</p>
       <div class="arch-grid">
         <div class="arch-cell reveal stagger-1">
-          <div class="arch-core-label" data-i18n="arch.core0_lbl">CORE 0 — HESAPLAMA</div>
+          <div class="arch-core-label" data-i18n="arch.core0_lbl">CORE 0 — COMPUTE</div>
           <div class="arch-task"><span>TaskEngine</span><span class="pri">priority 2</span></div>
-          <div class="arch-task"><span style="color:var(--paper-dim); font-size:12.5px;" data-i18n="arch.core0_t1">↳ raycasting · fizik · AI</span><span class="pri">~30KB stack</span></div>
+          <div class="arch-task"><span style="color:var(--paper-dim); font-size:12.5px;" data-i18n="arch.core0_t1">↳ raycasting · physics · AI</span><span class="pri">~30KB stack</span></div>
           <div class="arch-task"><span>TaskRadar</span><span class="pri">priority 1</span></div>
-          <div class="arch-task"><span style="color:var(--paper-dim); font-size:12.5px;" data-i18n="arch.core0_t2">↳ OLED çizimi, düşük öncelik</span><span class="pri"></span></div>
+          <div class="arch-task"><span style="color:var(--paper-dim); font-size:12.5px;" data-i18n="arch.core0_t2">↳ OLED rendering, low priority</span><span class="pri"></span></div>
         </div>
         <div class="arch-cell reveal stagger-2">
           <div class="arch-core-label" data-i18n="arch.core1_lbl">CORE 1 — RENDER</div>
           <div class="arch-task"><span>TaskDisplay</span><span class="pri">priority 3</span></div>
-          <div class="arch-task"><span style="color:var(--paper-dim); font-size:12.5px;" data-i18n="arch.core1_t1">↳ pushImage · HUD delta-draw</span><span class="pri" data-i18n="arch.core1_pri1">tek başına</span></div>
-          <div class="arch-task"><span style="color:var(--paper-dim); font-size:12.5px;" data-i18n="arch.core1_t2">↳ triple buffer swap, mutex korumalı</span><span class="pri"></span></div>
+          <div class="arch-task"><span style="color:var(--paper-dim); font-size:12.5px;" data-i18n="arch.core1_t1">↳ pushImage · HUD delta-draw</span><span class="pri" data-i18n="arch.core1_pri1">standalone</span></div>
+          <div class="arch-task"><span style="color:var(--paper-dim); font-size:12.5px;" data-i18n="arch.core1_t2">↳ triple buffer swap, mutex protected</span><span class="pri"></span></div>
         </div>
       </div>
       <div class="reveal stagger-3" style="margin-top: 44px; display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));">
@@ -163,12 +160,12 @@
             <div class="code-dot" style="background:#3BD16F"></div>
             <span>doom.ino — triple buffer swap</span>
           </div>
-          <pre><span class="cm" data-i18n="arch.code1">// fb_render: TaskEngine'in yazdığı buffer</span>
-<span class="cm" data-i18n="arch.code2">// fb_display: TaskDisplay'in okuduğu buffer</span>
-<span class="cm" data-i18n="arch.code3">// fb_ready: el değiştirmeye hazır olan buffer</span>
+          <pre><span class="cm" data-i18n="arch.code1">// fb_render: buffer written by TaskEngine</span>
+<span class="cm" data-i18n="arch.code2">// fb_display: buffer read by TaskDisplay</span>
+<span class="cm" data-i18n="arch.code3">// fb_ready: buffer ready to be swapped</span>
 <span class="kw">if</span> (<span class="fn">xSemaphoreTake</span>(fb_swap_mutex, <span class="fn">pdMS_TO_TICKS</span>(<span class="nm">2</span>)) == pdTRUE) {
   fb_ready  = fb_render;
-  fb_render = <span class="cm" data-i18n="arch.code4">/* üçüncü boş buffer'ı seç */</span>;
+  fb_render = <span class="cm" data-i18n="arch.code4">/* select the 3rd empty buffer */</span>;
   <span class="fn">xSemaphoreGive</span>(fb_swap_mutex);
 }</pre>
         </div>
@@ -197,8 +194,8 @@
 
     <!-- ============ GAMES ============ -->
     <section id="oyunlar">
-      <div class="eyebrow" data-i18n="games.eyebrow">OYUN KÜTÜPHANESİ</div>
-      <h2 class="section-title" data-i18n="games.title">15 oyun</h2>
+      <div class="eyebrow" data-i18n="games.eyebrow">GAME LIBRARY</div>
+      <h2 class="section-title" data-i18n="games.title">15 games</h2>
       <div class="game-list" id="games-container"></div>
     </section>
 
@@ -206,8 +203,8 @@
 
     <!-- ============ APPS ============ -->
     <section id="uygulamalar">
-      <div class="eyebrow" data-i18n="apps.eyebrow">UYGULAMALAR</div>
-      <h2 class="section-title" data-i18n="apps.title">3 uygulama</h2>
+      <div class="eyebrow" data-i18n="apps.eyebrow">APPS</div>
+      <h2 class="section-title" data-i18n="apps.title">4 apps</h2>
       <div class="game-list" id="apps-container"></div>
     </section>
 
@@ -215,47 +212,47 @@
 
     <!-- ============ OS FEATURES ============ -->
     <section>
-      <div class="eyebrow" data-i18n="os.eyebrow">İŞLETİM SİSTEMİ</div>
+      <div class="eyebrow" data-i18n="os.eyebrow">OPERATING SYSTEM</div>
       <h2 class="section-title" style="margin-bottom: 16px;" data-i18n="os.title">E-OS Launcher.</h2>
-      <p class="section-sub" data-i18n="os.sub">Tüm oyunlara ev sahipliği yapan akıcı, dönen (carousel) ana menü arayüzü.</p>
+      <p class="section-sub" data-i18n="os.sub">Fluid, rotating (carousel) main menu interface hosting all games.</p>
       <div class="reveal stagger-1" style="display: flex; justify-content: center; margin-bottom: 60px;">
         <div class="game-gallery" style="margin-top:0; justify-content: center; gap:20px;">
-          <div class="game-shot-wrap" onclick="openLightbox(this.querySelector('img'))"><img alt="Launcher Goruntusu" class="game-shot" loading="lazy" src="screenshots/Launcher/L1.png"/></div>
-          <div class="game-shot-wrap" onclick="openLightbox(this.querySelector('img'))"><img alt="Launcher Goruntusu" class="game-shot" loading="lazy" src="screenshots/Launcher/L2.png"/></div>
-          <div class="game-shot-wrap" onclick="openLightbox(this.querySelector('img'))"><img alt="Launcher Goruntusu" class="game-shot" loading="lazy" src="screenshots/Launcher/L3.png"/></div>
-          <div class="game-shot-wrap" onclick="openLightbox(this.querySelector('img'))"><img alt="Launcher Goruntusu" class="game-shot" loading="lazy" src="screenshots/Launcher/L4_gif.gif"/></div>
+          <div class="game-shot-wrap" onclick="openLightbox(this.querySelector('img'))"><img alt="Launcher screenshot" class="game-shot" loading="lazy" src="screenshots/Launcher/L1.png"/></div>
+          <div class="game-shot-wrap" onclick="openLightbox(this.querySelector('img'))"><img alt="Launcher screenshot" class="game-shot" loading="lazy" src="screenshots/Launcher/L2.png"/></div>
+          <div class="game-shot-wrap" onclick="openLightbox(this.querySelector('img'))"><img alt="Launcher screenshot" class="game-shot" loading="lazy" src="screenshots/Launcher/L3.png"/></div>
+          <div class="game-shot-wrap" onclick="openLightbox(this.querySelector('img'))"><img alt="Launcher screenshot" class="game-shot" loading="lazy" src="screenshots/Launcher/L4_gif.gif"/></div>
         </div>
       </div>
       <div class="feature-grid">
         <div class="feature-cell reveal stagger-1">
           <div class="feature-icon">[ pause ]</div>
-          <div class="feature-title" data-i18n="os.pause_t">Donanımsal Duraklatma</div>
-          <div class="feature-desc" data-i18n="os.pause_d">Hangi oyunda olursan ol, joystick butonuna basınca ilgili RTOS task'ı anında askıya alınır.</div>
+          <div class="feature-title" data-i18n="os.pause_t">In-Game Pause</div>
+          <div class="feature-desc" data-i18n="os.pause_d">Press the joystick in any game to pause; continue or return to the launcher from the menu.</div>
         </div>
         <div class="feature-cell reveal">
           <div class="feature-icon">[ ota ]</div>
           <div class="feature-title" data-i18n="os.ota_t">OTA Bootloader</div>
-          <div class="feature-desc" data-i18n="os.ota_d">SD karttan binary okuyup flash'a yazar. RTC magic value ile reboot sonrası oyun seçimi hatırlanır.</div>
+          <div class="feature-desc" data-i18n="os.ota_d">Reads binaries from SD card and writes to flash. Reboot state is remembered via RTC magic values.</div>
         </div>
         <div class="feature-cell reveal">
           <div class="feature-icon">[ ui ]</div>
-          <div class="feature-title" data-i18n="os.ui_t">Double-Buffered Menü</div>
-          <div class="feature-desc" data-i18n="os.ui_d">Dönen carousel menü, ekran yırtılması olmadan akar — telefon hissiyatına yakın geçişler.</div>
+          <div class="feature-title" data-i18n="os.ui_t">Double-Buffered UI</div>
+          <div class="feature-desc" data-i18n="os.ui_d">Rotating carousel menu runs completely tear-free, offering smartphone-like smooth transitions.</div>
         </div>
         <div class="feature-cell reveal">
           <div class="feature-icon">[ sound ]</div>
-          <div class="feature-title" data-i18n="os.sound_t">Donanımsal Ses Kontrolü</div>
-          <div class="feature-desc" data-i18n="os.sound_d">Settings menüsü üzerinden sistem genelindeki sesi kapatın, kısın (LOW) veya tam seste oynayın (HIGH).</div>
+          <div class="feature-title" data-i18n="os.sound_t">Software Sound Control</div>
+          <div class="feature-desc" data-i18n="os.sound_d">Mute, lower (LOW), or play games at full volume (HIGH) globally via the Settings menu.</div>
         </div>
         <div class="feature-cell reveal">
           <div class="feature-icon">[ fps ]</div>
-          <div class="feature-title" data-i18n="os.fps_t">Canlı FPS Göstergesi</div>
-          <div class="feature-desc" data-i18n="os.fps_d">Geliştiriciler için tüm oyunların köşesinde gerçek zamanlı kare hızını (FPS) anlık olarak görebilme imkanı.</div>
+          <div class="feature-title" data-i18n="os.fps_t">Live FPS Overlay</div>
+          <div class="feature-desc" data-i18n="os.fps_d">Real-time frame rate (FPS) overlay available for developers on all games.</div>
         </div>
         <div class="feature-cell reveal">
           <div class="feature-icon">[ cpu ]</div>
-          <div class="feature-title" data-i18n="os.cpu_t">Asenkron Çift Çekirdek</div>
-          <div class="feature-desc" data-i18n="os.cpu_d">Core 0 sadece arka plan görevlerini ve oyun mantığını işlerken, Core 1 tamamen grafik çizimine (render) adanmıştır.</div>
+          <div class="feature-title" data-i18n="os.cpu_t">Asynchronous Dual-Core</div>
+          <div class="feature-desc" data-i18n="os.cpu_d">In DOOM, Core 0 runs the game logic while Core 1 draws the graphics.</div>
         </div>
       </div>
     </section>
@@ -264,24 +261,24 @@
 
     <!-- ============ ROADMAP ============ -->
     <section id="yol-haritasi">
-      <div class="eyebrow" data-i18n="roadmap.eyebrow">YOL HARİTASI</div>
-      <h2 class="section-title" data-i18n="roadmap.title">Sırada ne var.</h2>
+      <div class="eyebrow" data-i18n="roadmap.eyebrow">ROADMAP</div>
+      <h2 class="section-title" data-i18n="roadmap.title">What's next.</h2>
       <div>
         <div class="roadmap-row">
-          <div class="roadmap-tag done" data-i18n="roadmap.v1_tag">v1.0 — tamam</div>
-          <div class="roadmap-text" data-i18n="roadmap.v1_desc"><strong>15 oyunluk kütüphane</strong> — Mode 7, Wire-Frame 3D, Galactic Strike ve Platformer çekirdek oyunlara katıldı; ardından Tetris, Dungeon ve Tower Defense eklendi. Ortak <span class="mono" style="color:var(--paper)">hardware_config.h</span> ile pin tanımları tekilleştirildi.</div>
+          <div class="roadmap-tag done" data-i18n="roadmap.v1_tag">v1.0 — done</div>
+          <div class="roadmap-text" data-i18n="roadmap.v1_desc"><strong>15 games library</strong> — Mode 7, Wire-Frame 3D, Galactic Strike and Platformer joined the core games; then Tetris, Dungeon and Tower Defense were added. Pin definitions unified with <span class="mono" style="color:var(--paper)">hardware_config.h</span>.</div>
         </div>
         <div class="roadmap-row">
-          <div class="roadmap-tag planned" data-i18n="roadmap.v2_tag">v2.0 — planlanan</div>
-          <div class="roadmap-text" data-i18n="roadmap.v2_desc"><strong>LiPo batarya entegrasyonu</strong> — korumalı TP4056 şarj devresi, voltaj bölücü ile yazılımsal pil yüzdesi takibi.</div>
+          <div class="roadmap-tag planned" data-i18n="roadmap.v2_tag">v2.0 — planned</div>
+          <div class="roadmap-text" data-i18n="roadmap.v2_desc"><strong>LiPo battery integration</strong> — protected TP4056 charging circuit, custom PCB design, and a 3D-printed case.</div>
         </div>
         <div class="roadmap-row">
-          <div class="roadmap-tag planned" data-i18n="roadmap.v21_tag">v2.1 — planlanan</div>
-          <div class="roadmap-text" data-i18n="roadmap.v21_desc"><strong>I²S ses çıkışı</strong> — MAX98357A amplifikatör ile buzzer'ın yerini gerçek PCM ses alacak.</div>
+          <div class="roadmap-tag planned" data-i18n="roadmap.v21_tag">v2.1 — planned</div>
+          <div class="roadmap-text" data-i18n="roadmap.v21_desc"><strong>I²S audio output</strong> — MAX98357A amplifier replacing the buzzer with real PCM audio.</div>
         </div>
         <div class="roadmap-row">
-          <div class="roadmap-tag planned" data-i18n="roadmap.v3_tag">v3.0 — fikir aşamasında</div>
-          <div class="roadmap-text" data-i18n="roadmap.v3_desc"><strong>ESP-NOW multiplayer</strong> — ESP32-S3'ün dahili radyosu üzerinden iki cihaz arası düşük gecikmeli bağlantı.</div>
+          <div class="roadmap-tag planned" data-i18n="roadmap.v3_tag">v3.0 — idea</div>
+          <div class="roadmap-text" data-i18n="roadmap.v3_desc"><strong>ESP-NOW multiplayer</strong> — low-latency peer-to-peer connection over ESP32-S3's internal radio.</div>
         </div>
       </div>
     </section>
@@ -290,9 +287,9 @@
 
     <!-- ============ BUILD ============ -->
     <section>
-      <div class="eyebrow" data-i18n="build.eyebrow">DERLEME</div>
-      <h2 class="section-title" data-i18n="build.title">Arduino IDE veya PlatformIO.</h2>
-      <p class="section-sub" data-i18n="build.sub">Gerekli kütüphaneler ve pin ayarları aşağıda — tüm detaylar repo içinde.</p>
+      <div class="eyebrow" data-i18n="build.eyebrow">BUILD</div>
+      <h2 class="section-title" data-i18n="build.title">Built with the Arduino IDE.</h2>
+      <p class="section-sub" data-i18n="build.sub">Required libraries and pin configs below — all details in the repo.</p>
       <div class="code-window">
         <div class="code-titlebar">
           <div class="code-dot" style="background:#E8543D"></div>
@@ -300,12 +297,12 @@
           <div class="code-dot" style="background:#3BD16F"></div>
           <span>kurulum</span>
         </div>
-        <pre><span class="cm" data-i18n="build.code1">// Gerekli kütüphaneler</span>
-<span class="fn">TFT_eSPI</span>        <span class="cm" data-i18n="build.code2">// Ekran sürücüsü — User_Setup.h ile yapılandırılır</span>
-<span class="fn">U8g2lib</span>         <span class="cm" data-i18n="build.code3">// OLED sürücüsü (HW I2C modunda)</span>
-<span class="fn">Preferences</span>     <span class="cm" data-i18n="build.code4">// NVS — skor / ayar kalıcılığı</span>
+        <pre><span class="cm" data-i18n="build.code1">// Required libraries</span>
+<span class="fn">TFT_eSPI</span>        <span class="cm" data-i18n="build.code2">// Display driver — configured via User_Setup.h</span>
+<span class="fn">U8g2lib</span>         <span class="cm" data-i18n="build.code3">// OLED driver (in HW I2C mode)</span>
+<span class="fn">Preferences</span>     <span class="cm" data-i18n="build.code4">// NVS — persistent scores & settings</span>
 
-<span class="cm" data-i18n="build.code5">// Tüm oyunlar ortak pin dosyasını include eder</span>
+<span class="cm" data-i18n="build.code5">// All games include the shared pin config</span>
 <span class="kw">#include</span> <span class="str">"../hardware_config.h"</span></pre>
       </div>
     </section>
@@ -325,7 +322,7 @@
   <div class="lightbox" id="lightbox" onclick="closeLightbox()">
     <div class="lightbox-close" onclick="closeLightbox()">×</div>
     <div class="lb-nav lb-prev" id="lb-prev" onclick="navLightbox(-1, event)">❮</div>
-    <img alt="Oyun İçi Ekran Görüntüsü" id="lightbox-img" onclick="event.stopPropagation()" src=""/>
+    <img alt="In-game screenshot" id="lightbox-img" onclick="event.stopPropagation()" src=""/>
     <div class="lb-nav lb-next" id="lb-next" onclick="navLightbox(1, event)">❯</div>
   </div>
 

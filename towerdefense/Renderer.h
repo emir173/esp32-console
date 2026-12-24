@@ -503,37 +503,44 @@ inline void drawRings(TFT_eSprite &cv) {
 // ------------------------------------------------------------
 inline void drawPopups(TFT_eSprite &cv) {
     cv.setTextSize(1);
+    char buf[12];
     for (int i = 0; i < MAX_POPUPS; i++) {
         const DmgPopup &p = popups[i];
         if (!p.active) continue;
         int sx = (int)p.x - FONT_W;
         int sy = HUD_H + (int)p.y - FONT_H;
         if (sy < HUD_H || sy >= SCR_H - FONT_H) continue;
+        // Kenarda ekranda tut: taşan rakam alt satıra, karşı kenara kayıyordu
+        snprintf(buf, sizeof(buf), "-%d", p.val);
+        int w = strlen(buf) * FONT_W;
+        if (sx > SCR_W - w) sx = SCR_W - w;
+        if (sx < 0) sx = 0;
         cv.setTextColor(p.color);
         cv.setCursor(sx, sy);
-        cv.print('-');
-        cv.print(p.val);
+        cv.print(buf);
     }
 }
 
 // ------------------------------------------------------------
 //  İMLEÇ + MENZİL HALKASI
 // ------------------------------------------------------------
+// İmleçteki kulenin menzil halkası (soluk daire). HUD ve hazırlık şeridinden
+// ÖNCE çizilir; kenar sıralarda daire yazıların üstünden geçmez.
+inline void drawRangeRing(TFT_eSprite &cv, int curX, int curY) {
+    int ti = towerIndexAt(curX, curY);
+    if (ti < 0) return;
+    const Tower &t = towers[ti];
+    cv.drawCircle((int)towerCenterX(t), HUD_H + (int)towerCenterY(t),
+                  t.range * TILE_PX, COL_TOWER_RANGE);
+}
+
 inline void drawCursor(TFT_eSprite &cv, int curX, int curY) {
     int sx = curX * TILE_PX;
     int sy = HUD_H + curY * TILE_PX;
 
-    // Kule üzerinde: menzil halkası (soluk daire)
-    int ti = towerIndexAt(curX, curY);
-    if (ti >= 0) {
-        const Tower &t = towers[ti];
-        cv.drawCircle(sx + TILE_PX / 2, sy + TILE_PX / 2,
-                      t.range * TILE_PX, COL_TOWER_RANGE);
-    }
-
     // Yanıp sönme: 2 karelik faz (Dungeon minimap pattern'i)
     if ((millis() >> 7) & 1) return;
-    bool ok = canBuildTower(curX, curY) || ti >= 0;
+    bool ok = canBuildTower(curX, curY) || towerIndexAt(curX, curY) >= 0;
     cv.drawRect(sx, sy, TILE_PX, TILE_PX, ok ? COL_CURSOR : COL_CURSOR_BAD);
 }
 
@@ -567,9 +574,10 @@ inline void drawHUD(TFT_eSprite &cv, int fps, bool showFpsFlag) {
     cv.print('$');
     cv.print(money);
 
-    // Bölüm + dalga sayacı: "B4 18/45" — hazırlıkta sıradaki dalga
-    int dispWave = waveRunning ? waveNum
-                 : (waveNum < TOTAL_WAVES ? waveNum + 1 : waveNum);
+    // Bölüm + dalga sayacı: "L4 18/45" — hazırlıkta sıradaki dalga.
+    // Bölüm bitti ekranında sıradaki dalga öbür bölümündür: biten dalga yazılır.
+    bool levelDone = (waveNum == currentLevel * WAVES_PER_LEVEL);
+    int dispWave = (waveRunning || levelDone) ? waveNum : waveNum + 1;
     char wbuf[12];
     snprintf(wbuf, sizeof(wbuf), "L%d %d/%d", currentLevel, dispWave, TOTAL_WAVES);
     cv.setTextColor(COL_WAVE);
@@ -592,10 +600,12 @@ inline void drawHUD(TFT_eSprite &cv, int fps, bool showFpsFlag) {
     cv.drawPixel(bx, by + 5, bc);
     cv.drawPixel(bx, by + 6, bc);
 
-    // FPS (koşullu)
+    // FPS (koşullu) — HUD şeridi dolu (yıldırım ikonu/dalga sayacıyla çakışıyordu);
+    // oyun alanının sağ üst köşesine, siyah zeminli küçük kutuya yazılır
     if (showFpsFlag) {
+        cv.fillRect(HUD_FPS_X - 1, HUD_H, SCR_W - HUD_FPS_X + 1, FONT_H + 1, COL_HUD_BG);
         cv.setTextColor(COL_HUD_TEXT);
-        cv.setCursor(HUD_FPS_X, HUD_TEXT_Y);
+        cv.setCursor(HUD_FPS_X, HUD_H + 1);
         cv.print(fps);
     }
 
@@ -760,6 +770,7 @@ inline void drawTowerMenu(TFT_eSprite &cv, int cursor) {
 
     cv.setTextSize(1);
     char buf[16];
+    bool full = (towerCount() >= MAX_TOWERS);   // Havuz dolu: hiçbir kule kurulamaz
     for (int i = 0; i < TM_OPTIONS; i++) {
         int y = LIST_Y + i * ROW_H;
 
@@ -771,7 +782,7 @@ inline void drawTowerMenu(TFT_eSprite &cv, int cursor) {
         }
 
         if (i < TOWER_TYPE_COUNT) {
-            bool affordable = (money >= TOWER_COST[i]);
+            bool affordable = !full && (money >= TOWER_COST[i]);
             cv.fillRect(TM_PANEL_X + 12, y + 1, 5, 5, towerCols[i]);
             cv.setTextColor(affordable ? COL_HUD_TEXT : COL_EMPTY_TXT);
             snprintf(buf, sizeof(buf), "%-5s $%d", TOWER_NAME[i], TOWER_COST[i]);
@@ -784,8 +795,13 @@ inline void drawTowerMenu(TFT_eSprite &cv, int cursor) {
         }
     }
 
-    snprintf(buf, sizeof(buf), "Money: $%d", money);
-    drawCentered(cv, buf, TM_PANEL_Y + TM_PANEL_H - 11, COL_MONEY);
+    if (full) {                                  // Sınır bilgisi (para yerine)
+        snprintf(buf, sizeof(buf), "MAX %d TOWERS", MAX_TOWERS);
+        drawCentered(cv, buf, TM_PANEL_Y + TM_PANEL_H - 11, COL_HP_LOW);
+    } else {
+        snprintf(buf, sizeof(buf), "Money: $%d", money);
+        drawCentered(cv, buf, TM_PANEL_Y + TM_PANEL_H - 11, COL_MONEY);
+    }
 }
 
 // ------------------------------------------------------------
@@ -910,7 +926,7 @@ inline void drawPauseOverlay(TFT_eSprite &cv) {
 // ------------------------------------------------------------
 inline void drawGameOver(TFT_eSprite &cv, int bestWave, bool newRecord) {
     cv.fillSprite(COL_BG);   // v4.1: çizgili dim yerine temiz arka plan
-    constexpr int PX = 24, PY = 18, PW = 112, PH = 96;
+    constexpr int PX = 20, PY = 18, PW = 120, PH = 96;   // Alt satır 114 px
     cv.fillRect(PX, PY, PW, PH, COL_PANEL_BG);
     cv.drawRect(PX, PY, PW, PH, COL_HP_LOW);
 
@@ -920,11 +936,11 @@ inline void drawGameOver(TFT_eSprite &cv, int bestWave, bool newRecord) {
     cv.setTextColor(COL_HUD_TEXT);
     cv.setTextSize(1);
     snprintf(buf, sizeof(buf), "Wave  : %d/%d", waveNum, TOTAL_WAVES);
-    cv.setCursor(PX + 12, PY + 22); cv.print(buf);
+    cv.setCursor(PX + 16, PY + 22); cv.print(buf);
     snprintf(buf, sizeof(buf), "Tower : %d", towersBuilt);
-    cv.setCursor(PX + 12, PY + 34); cv.print(buf);
+    cv.setCursor(PX + 16, PY + 34); cv.print(buf);
     snprintf(buf, sizeof(buf), "Kills : %d", killsTotal);
-    cv.setCursor(PX + 12, PY + 46); cv.print(buf);
+    cv.setCursor(PX + 16, PY + 46); cv.print(buf);
 
     if (newRecord && ((millis() >> 8) & 1)) {
         drawCentered(cv, "NEW BEST!", PY + 62, COL_MONEY);
@@ -941,7 +957,7 @@ inline void drawGameOver(TFT_eSprite &cv, int bestWave, bool newRecord) {
 // ------------------------------------------------------------
 inline void drawVictory(TFT_eSprite &cv) {
     cv.fillSprite(COL_BG);   // v4.1: çizgili dim yerine temiz arka plan
-    constexpr int PX = 22, PY = 16, PW = 116, PH = 98;
+    constexpr int PX = 20, PY = 16, PW = 120, PH = 98;   // Alt satır 114 px
     cv.fillRect(PX, PY, PW, PH, COL_PANEL_BG);
     cv.drawRect(PX, PY, PW, PH, COL_MONEY);
 
@@ -952,11 +968,11 @@ inline void drawVictory(TFT_eSprite &cv) {
     cv.setTextColor(COL_HUD_TEXT);
     cv.setTextSize(1);
     snprintf(buf, sizeof(buf), "Wave  : %d/%d", TOTAL_WAVES, TOTAL_WAVES);
-    cv.setCursor(PX + 12, PY + 42); cv.print(buf);
+    cv.setCursor(PX + 14, PY + 42); cv.print(buf);
     snprintf(buf, sizeof(buf), "Tower : %d", towersBuilt);
-    cv.setCursor(PX + 12, PY + 54); cv.print(buf);
+    cv.setCursor(PX + 14, PY + 54); cv.print(buf);
     snprintf(buf, sizeof(buf), "Kills : %d", killsTotal);
-    cv.setCursor(PX + 12, PY + 66); cv.print(buf);
+    cv.setCursor(PX + 14, PY + 66); cv.print(buf);
 
     drawCentered(cv, "A:Retry B:Menu C:OS", PY + 84, COL_HUD_TEXT);
 }

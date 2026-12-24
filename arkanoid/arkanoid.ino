@@ -124,6 +124,7 @@ void startNewWave() {
     wave++;
     bricks.init();
     particles.clear();
+    shake.reset();
     paddle.reset();
     resetBall();
 }
@@ -237,7 +238,8 @@ void loop() {
     bool pressJoy = buttonJoy.takePress();
     if (pressJoy && state == PLAYING) {
         state = PAUSE;
-        pressA = false;  // A simultaneous press must not immediately resume.
+        // Ayni karedeki A/B/C, pause'u hemen kapatmamali.
+        pressA = pressB = pressC = false;
         playSound(NOTE_G4, 50);
     }
 
@@ -319,7 +321,6 @@ void loop() {
                     // === Raket Carpisma ===
                     if (ball.handlePaddleCollision(paddle.getX())) {
                         playSound(NOTE_A4, 25);
-                        shake.trigger(0.5f);
                     }
 
                     // === Tugla Carpisma ===

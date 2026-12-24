@@ -73,14 +73,7 @@ inline void explodeBarrel(int barrelIdx, uint32_t now) {
     float pdx = px - bx, pdy = py - by, pdistSq = pdx * pdx + pdy * pdy;
     if (pdistSq < 6.25f && !lastShieldState) {
         float pdist = sqrt(pdistSq);
-        int dmg = (int)(40 * (1.0f - pdist / 2.5f));
-        if (armor > 0) {
-            int absorb = min(armor, (dmg + 1) / 2);
-            armor -= absorb;
-            hp -= (dmg - absorb);
-        } else {
-            hp -= dmg;
-        }
+        damagePlayer((int)(40 * (1.0f - pdist / 2.5f)));
         lastDamageTime = now;
     }
 }
@@ -180,9 +173,10 @@ inline void updateAllEnemies(float dt, uint32_t now, bool isParrying) {
                 }
             }
 
-            if (dist < 6.0f && dist > 0.6f) {
+            // Uyanmamış (IDLE) düşman yerinde bekler: duvar arkasından kayıp yığılmasın.
+            if (sprites[i].animState != ANIM_IDLE && dist < 6.0f && dist > 0.6f) {
                 if (sprites[i].type != ST_PINKY && hasLOS && dist > 2.5f &&
-                    random(0, 100) < 2 && now - sprites[i].lastFireTime > 3000) {
+                    random(0, 100) < 2 && now - sprites[i].lastFireTime > SKILLS[skill].fireMs) {
                     sprites[i].animState = ANIM_ATTACK;
                     sprites[i].animFrame = 0;
                     sprites[i].animTimer = now;
@@ -200,12 +194,12 @@ inline void updateAllEnemies(float dt, uint32_t now, bool isParrying) {
 
                 float spd; float moveX, moveY;
                 if (sprites[i].type == ST_PINKY) {
-                    spd = 1.2f * dt;
+                    spd = 1.2f * SKILLS[skill].speed * dt;
                     float zigzag = sin(now / 250.0f) * 0.3f;
                     moveX = (dx / dist) * spd + (-dy / dist) * zigzag * spd;
                     moveY = (dy / dist) * spd + (dx / dist) * zigzag * spd;
                 } else {
-                    spd = (sprites[i].type == ST_BARON ? 0.3f : 0.5f) * dt;
+                    spd = (sprites[i].type == ST_BARON ? 0.3f : 0.5f) * SKILLS[skill].speed * dt;
                     moveX = (dx / dist) * spd;
                     moveY = (dy / dist) * spd;
                 }
@@ -233,14 +227,7 @@ inline void updateAllEnemies(float dt, uint32_t now, bool isParrying) {
                     knockbackSprite(i, -dx * 0.5f, -dy * 0.5f);
                     lastDamageTime = now - 600;
                 } else {
-                    int dmg = (sprites[i].type == ST_BARON) ? 30 : ((sprites[i].type == ST_PINKY) ? 25 : 20);
-                    if (armor > 0) {
-                        int absorb = min(armor, (dmg + 1) / 2);
-                        armor -= absorb;
-                        hp -= (dmg - absorb);
-                    } else {
-                        hp -= dmg;
-                    }
+                    damagePlayer((sprites[i].type == ST_BARON) ? 30 : ((sprites[i].type == ST_PINKY) ? 25 : 20));
                     lastDamageTime = now;
                     playSound(NOTE_G3, 100);
                 }
@@ -248,7 +235,7 @@ inline void updateAllEnemies(float dt, uint32_t now, bool isParrying) {
         }
         // --- DÜŞMAN MERMİSİ (ateş topu) ---
         else if (sprites[i].type == ST_FIREBALL) {
-            float projSpeed = 4.0f * dt;
+            float projSpeed = SKILLS[skill].ballSpeed * dt;
             sprites[i].x += sprites[i].dx * projSpeed;
             sprites[i].y += sprites[i].dy * projSpeed;
             float f_dx = px - sprites[i].x, f_dy = py - sprites[i].y, f_dist = sqrt(f_dx * f_dx + f_dy * f_dy);
@@ -265,14 +252,7 @@ inline void updateAllEnemies(float dt, uint32_t now, bool isParrying) {
                     playSound(NOTE_G4, 40);
                 } else {
                     sprites[i].state = 0;
-                    int dmg = 15;
-                    if (armor > 0) {
-                        int absorb = min(armor, (dmg + 1) / 2);
-                        armor -= absorb;
-                        hp -= (dmg - absorb);
-                    } else {
-                        hp -= dmg;
-                    }
+                    damagePlayer(15);
                     lastDamageTime = now;
                     playSound(NOTE_G3, 100);
                 }
@@ -306,7 +286,10 @@ inline void updateAllEnemies(float dt, uint32_t now, bool isParrying) {
         }
         // --- EŞYA TOPLAMA ---
         else if (dist < 0.8f) {
-            if (isItemType(sprites[i].type)) {
+            // Can/zırh doluyken paket harcanmaz, sonrası için yerde kalır.
+            bool full = (sprites[i].type == ST_HEALTH && hp >= 100) ||
+                        (sprites[i].type == ST_ARMOR && armor >= 100);
+            if (isItemType(sprites[i].type) && !full) {
                 if (sprites[i].type == ST_AMMO)        { ammo += 15; if (ammo > AMMO_MAX) ammo = AMMO_MAX; }
                 else if (sprites[i].type == ST_HEALTH) { hp += 25; if (hp > 100) hp = 100; }
                 else if (sprites[i].type == ST_KEY)    { hasKey = true; }

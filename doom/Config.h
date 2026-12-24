@@ -52,6 +52,7 @@ constexpr int MAX_PROJECTILES = NUM_SPRITES;
 //  ZAMANLAMA
 // ════════════════════════════════════════════════════════════
 constexpr int FRAME_MS      = 16;
+constexpr uint32_t PAUSE_LOCK_MS = 150;   // pause kutusu çizildikten sonra menü tuşlarının yok sayıldığı süre
 
 // ════════════════════════════════════════════════════════════
 //  MESAFE SİSİ & ZEMİN GRADYANI & DENGE
@@ -62,7 +63,8 @@ constexpr float FOG_SLOPE   = 32.0f / (FOG_END - FOG_START);
 constexpr int   FOG_MIN     = 3;     // taban parlaklık (x/32) — tam siyah değil, doku seçilir
 constexpr float FOG_SPRITE  = 7.0f;  // sprite: tek kademe, ekran küçük olduğu için
                                      // düşman hiç tam karanlığa gömülmez (oynanabilirlik)
-constexpr int TEX_FLOOR = 45;        // zemin flat texture slotu (/doom/zemin.bmp)
+constexpr float SPRITE_NEAR = 0.05f; // bundan yakın derinlikteki sprite çizilmez
+constexpr int TEX_FLOOR = 45;       // zemin flat texture slotu (/doom/zemin.bmp)
 constexpr int TEX_CEIL  = 46;        // tavan flat texture slotu (/doom/tavan.bmp)
 constexpr int TEX_EXIT_ON = 49;      // çıkış switch'inin BASILI hali (/doom/cikis2.bmp)
                                      // normal hali tex[8] (/doom/cikis.bmp, yoksa yeşil fallback)
@@ -81,6 +83,24 @@ struct DoorAnim { int8_t x, y; float t; };
 constexpr int AMMO_MAX      = 200;   // cephane üst sınırı
 constexpr float ALERT_DIST  = 9.0f;  // düşman fark-etme (görüş) yarıçapı — silah menzillerinden
                                      // (tabanca 8.0) geniş: düşman, vurulmadan ÖNCE uyanıp ses verir
+
+// ════════════════════════════════════════════════════════════
+//  ZORLUK — menüdeki SKILL satırı. NORMAL satırı oyunun asıl dengesidir.
+// ════════════════════════════════════════════════════════════
+struct Skill {
+    const char* name;     // menüde sabit 6 karakter (opak metin eskisini tam örter)
+    int   damagePct;      // oyuncunun aldığı hasar (%)
+    float speed;          // düşman yürüme hızı çarpanı
+    uint32_t fireMs;      // aynı düşmanın iki ateşi arasındaki en az süre
+    float ballSpeed;      // ateş topu hızı (birim/sn)
+};
+constexpr int SKILL_COUNT = 3, SKILL_NORMAL = 1;
+constexpr Skill SKILLS[SKILL_COUNT] = {
+    { " EASY ",  50, 0.85f, 4000, 3.2f },
+    { "NORMAL", 100, 1.0f,  3000, 4.0f },
+    { " HARD ", 150, 1.25f, 2000, 5.0f },
+};
+constexpr uint32_t KEY_MSG_MS = 1200;   // "anahtar lazım" yazısının süresi
 
 // ════════════════════════════════════════════════════════════
 //  RENK PALETİ — BGR565 (TFT BGR order ile uyumlu)
@@ -342,6 +362,7 @@ extern int lastAmmo, lastHp, lastArmor, lastFps;
 extern bool lastInfState;
 
 extern bool soundEnabled;
+extern bool showFps;
 
 extern std::atomic<GameState> gameState;
 
@@ -353,6 +374,9 @@ extern bool inLevelSelect;
 extern bool menuDrawn;
 
 extern int weaponType;
+extern int skill;                    // SKILLS dizini
+extern bool keyMsgOn;                // kilitli kapıda anahtar yok yazısı
+extern uint32_t keyMsgMs;
 
 // --- Kapı animasyonu & çıkış switch'i ---
 extern DoorAnim doorAnims[DOOR_ANIM_MAX];
@@ -382,6 +406,14 @@ inline bool isAliveTarget(const Sprite &s) {
 
 inline bool isWalkable(float x, float y) {
     return x >= 0 && x < MW && y >= 0 && y < MH && MAP[(int)y][(int)x] == 0;
+}
+
+//  damagePlayer — zorluğa göre ölçekler; zırh varsa yarısını zırh emer.
+inline void damagePlayer(int dmg) {
+    dmg = dmg * SKILLS[skill].damagePct / 100;
+    int absorb = (armor > 0) ? min(armor, (dmg + 1) / 2) : 0;
+    armor -= absorb;
+    hp -= dmg - absorb;
 }
 
 //  doorAnimT — hücre animasyonlu bir kapıysa açılma oranını (0..1),

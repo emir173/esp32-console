@@ -37,8 +37,7 @@ inline void updatePlayerPhysics(Racer& p, float dt, bool gas, bool brake, float 
     int mx = (int)p.x; if (mx < 0) mx = 0; else if (mx >= MAP_W) mx = MAP_W - 1;
     int my = (int)p.y; if (my < 0) my = 0; else if (my >= MAP_H) my = MAP_H - 1;
     if (!trackMap[my * MAP_W + mx]) {
-        p.speed -= GRASS_SLOW * dt;
-        if (p.speed < 0) p.speed = 0;
+        if (p.speed > GRASS_MAX) p.speed = fmaxf(GRASS_MAX, p.speed - GRASS_DECEL * dt);
     }
 
     p.x = constrain(p.x, 1.0f, (float)MAP_W - 2);
@@ -70,13 +69,18 @@ inline void updateMotorSound(const Racer& p, bool gas, bool soundEnabled, uint32
 //  lap     : AI'nin tur sayisi (guncellenir)
 //  dt      : Delta-time (saniye)
 //  player  : Oyuncu referansi (rubber-band mesafe hesabi icin)
+//  playerLap, playerNextCP : Oyuncu ilerlemesi (onde/geride karari icin)
+//  id      : Rakip numarasi (kendi seridi ve ondeki hizi)
 // ============================================================
-inline void updateAI(Racer& r, int& nextCP, int& lap, float dt, const Racer& player) {
+inline void updateAI(Racer& r, int& nextCP, int& lap, float dt, const Racer& player,
+                     int playerLap, int playerNextCP, int id) {
     advanceCheckpoint(r, nextCP, lap);
     // Sparse checkpoint-to-checkpoint chords cut across the grass. Aim a short
     // distance ahead on the same curved centerline used to build the road.
     float trackAngle = atan2f(r.y - MAP_H / 2.0f, r.x - MAP_W / 2.0f);
     Vec2 target = trackPoint(trackAngle + 0.20f);
+    target.x += AI_LANE[id] * cosf(trackAngle + 0.20f);
+    target.y += AI_LANE[id] * sinf(trackAngle + 0.20f);
     float dx = target.x - r.x;
     float dy = target.y - r.y;
 
@@ -92,8 +96,14 @@ inline void updateAI(Racer& r, int& nextCP, int& lap, float dt, const Racer& pla
     float targetSpeed = AI_NORMAL_SPEED;
     float pDist = sqrtf((r.x - player.x) * (r.x - player.x) +
                         (r.y - player.y) * (r.y - player.y));
-    if (pDist > 15) targetSpeed = AI_FAST_SPEED;
+    if (isAhead(r, lap, nextCP, player, playerLap, playerNextCP))
+        targetSpeed = AI_AHEAD_SPEED[id];
+    else if (pDist > 15)
+        targetSpeed = AI_FAST_SPEED;
     if (pDist < 5)  targetSpeed = AI_SLOW_SPEED;
+
+    // Ic serit daha kisa, dis serit daha uzun: hizi serit yaricapina gore dengele
+    targetSpeed *= 1.0f + AI_LANE[id] / 80.0f;
 
     r.speed += (targetSpeed - r.speed) * 2.0f * dt;
 
@@ -121,13 +131,17 @@ inline void handlePlayerAICollision(Racer& player, Racer& ai, bool& collisionSfx
         float d = sqrtf(d2);
         if (d < 0.001f) { ddx = 1.0f; ddy = 0.0f; d = 1.0f; }
         float push = 4.0f - d;
+        // Yavaslama cezasi arkadan carpan araca yazilir.
+        bool aiAhead = (ai.x - player.x) * cosf(player.angle) +
+                       (ai.y - player.y) * sinf(player.angle) > 0;
         player.x += (ddx / d) * push;
         player.y += (ddy / d) * push;
         ai.x     -= (ddx / d) * push * 0.5f;
         ai.y     -= (ddy / d) * push * 0.5f;
         ai.x = constrain(ai.x, 1.0f, (float)MAP_W - 2);
         ai.y = constrain(ai.y, 1.0f, (float)MAP_H - 2);
-        player.speed *= 0.6f;
+        if (aiAhead) player.speed *= 0.6f;
+        else         ai.speed *= 0.6f;
         collisionSfx = true;
     } else {
         collisionSfx = false;

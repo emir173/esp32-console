@@ -26,6 +26,11 @@ inline unsigned long snakeMoveInterval(int score) {
     return (unsigned long)(interval < MIN_SPEED ? MIN_SPEED : interval);
 }
 
+// Bitis zamani gelmedi mi? 0 = pasif. Isaretli fark: millis() tasmasinda da dogru.
+inline bool timerActive(unsigned long now, unsigned long until) {
+    return until != 0 && (int32_t)(uint32_t)(until - now) > 0;
+}
+
 // ============ Direction Constants ============
 constexpr int DIR_UP    = 0;
 constexpr int DIR_RIGHT = 1;
@@ -90,6 +95,7 @@ constexpr unsigned long DEATH_FLASH_MS            = 80;    // beyaz flash süres
 // ============ General Constants ============
 constexpr int TARGET_FPS    = 60;
 constexpr int FRAME_MS      = (1000 / TARGET_FPS);
+constexpr unsigned long PAUSE_LOCK_MS = 150;  // pause oncesi basis menu komutu sayilmasin
 
 // ============ Poison Timer (ms) ============
 constexpr unsigned long POISON_LIFETIME  = 8000;

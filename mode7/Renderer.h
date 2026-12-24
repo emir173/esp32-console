@@ -15,9 +15,9 @@
 //  renderMode7 — Pseudo-3D yol perspektifi (gokyuzu + tepeler + yol)
 //  fb       : Sprite frame buffer pointer'i
 //  player   : Oyuncu konumu/acisi
-//  animTick : Animasyon sayaci (yol seridi hareketi icin)
+//  roadPhase: Katedilen yola bagli serit fazi (0..2)
 // ============================================================
-inline void renderMode7(uint16_t* fb, const Racer& player, uint32_t animTick) {
+inline void renderMode7(uint16_t* fb, const Racer& player, float roadPhase) {
     if (!fb) return;
 
     float cosA = cosf(player.angle);
@@ -66,7 +66,7 @@ inline void renderMode7(uint16_t* fb, const Racer& player, uint32_t animTick) {
         float dx = (-sinA * halfW * 2.0f) / (float)SW;
         float dy = ( cosA * halfW * 2.0f) / (float)SW;
 
-        bool stripe = ((int)(depth * 0.2f + animTick * player.speed * 0.025f)) % 2;
+        bool stripe = ((int)(depth * 0.2f + roadPhase)) % 2;
 
         for (int x = 0; x < SW; x++) {
             if (isFoggy) {
@@ -244,6 +244,18 @@ inline void renderAICar(uint16_t* fb, const Racer& ai, const Racer& player, uint
     }
 }
 
+// Uzaktaki rakip once cizilir; yakindaki ustte kalir.
+inline void renderAICars(uint16_t* fb, const Racer* aiCars, const Racer& player, const uint16_t* colors) {
+    static_assert(NUM_AI == 2, "renderAICars iki rakip icin yazildi");
+    float cosA = cosf(player.angle);
+    float sinA = sinf(player.angle);
+    float depth0 = cosA * (aiCars[0].x - player.x) + sinA * (aiCars[0].y - player.y);
+    float depth1 = cosA * (aiCars[1].x - player.x) + sinA * (aiCars[1].y - player.y);
+    int first = depth1 > depth0 ? 1 : 0;
+    renderAICar(fb, aiCars[first], player, colors[first]);
+    renderAICar(fb, aiCars[1 - first], player, colors[1 - first]);
+}
+
 // ============================================================
 //  renderPosts — Yol kenari direkleri (kirmizi-beyaz cizgili)
 //  fb     : Sprite frame buffer pointer'i
@@ -288,14 +300,14 @@ inline void renderPosts(uint16_t* fb, const Racer& player) {
 //  playerNextCP  : Oyuncunun siradaki checkpoint index'i
 //  aiLap         : AI tur dizisi (const int[NUM_AI])
 //  aiCheckpoint  : AI checkpoint dizisi (const int[NUM_AI])
-//  lastLapTime   : Son tur suresi (ms)
+//  lapTime       : Akan tur suresi; tur bitince kisa sure biten turunki (ms)
 //  bestLapTime   : En iyi tur suresi (ms, 0 = yok)
 //  currentFPS    : FPS degeri
 //  showFps       : FPS gosterilsin mi
 // ============================================================
 inline void drawHUD(TFT_eSprite& canvas, const Racer& player, int playerLap,
                     int playerNextCP, const Racer* aiCars, const int* aiLap, const int* aiCheckpoint,
-                    uint32_t lastLapTime, uint32_t bestLapTime, int currentFPS, bool showFps) {
+                    uint32_t lapTime, uint32_t bestLapTime, int currentFPS, bool showFps) {
     canvas.fillRect(0, ROAD_H, SW, HUD_H, COL_HUD_BG);
     canvas.drawFastHLine(0, ROAD_H, SW, RGB(60, 60, 80));
 
@@ -328,8 +340,8 @@ inline void drawHUD(TFT_eSprite& canvas, const Racer& player, int playerLap,
     canvas.printf("POS:%d/%d", pos, NUM_AI + 1);
 
     char lapStr[32];
-    snprintf(lapStr, sizeof(lapStr), "%02lu.%02lu", (unsigned long)min(lastLapTime / 1000, 9999UL),
-             (unsigned long)((lastLapTime % 1000) / 10));
+    snprintf(lapStr, sizeof(lapStr), "%02lu.%02lu", (unsigned long)min(lapTime / 1000, 9999UL),
+             (unsigned long)((lapTime % 1000) / 10));
     int lw = strlen(lapStr) * 6;
     canvas.setTextColor(RGB(180, 180, 180), COL_HUD_BG);
     canvas.setCursor(SW - lw - 2, ROAD_H + 3);
@@ -358,6 +370,25 @@ inline void drawHUD(TFT_eSprite& canvas, const Racer& player, int playerLap,
 }
 
 // ============================================================
+//  drawRaceWarning — Gokyuzunde uyari kutusu (ters yon / kacirilan checkpoint)
+//  line2 : ikinci satir, yoksa nullptr
+// ============================================================
+inline void drawRaceWarning(TFT_eSprite& canvas, const char* line1, const char* line2) {
+    int w = strlen(line1) * 6 + 10;
+    int h = line2 ? 23 : 13;
+    canvas.fillRoundRect((SW - w) / 2, 12, w, h, 3, TFT_BLACK);
+    canvas.drawRoundRect((SW - w) / 2, 12, w, h, 3, TFT_RED);
+    canvas.setTextSize(1);
+    canvas.setTextColor(TFT_YELLOW);
+    canvas.setCursor((SW - (int)strlen(line1) * 6) / 2, 15);
+    canvas.print(line1);
+    if (!line2) return;
+    canvas.setTextColor(TFT_WHITE);
+    canvas.setCursor((SW - (int)strlen(line2) * 6) / 2, 25);
+    canvas.print(line2);
+}
+
+// ============================================================
 //  drawTitleScreen — Baslik ekrani (oyun adi + araba ikonu + menu)
 //  canvas      : TFT sprite
 //  bestLapTime : En iyi tur suresi (ms, 0 = yok)
@@ -376,6 +407,13 @@ inline void drawTitleScreen(TFT_eSprite& canvas, uint32_t bestLapTime) {
     canvas.fillTriangle(cx, 45, cx - 7, 58, cx + 7, 58, COL_CAR_BODY);
 
     canvas.setTextSize(1);
+
+    // Yaristaki tuslar (alttaki satir menunun tuslari)
+    canvas.setTextColor(TFT_CYAN);
+    canvas.setCursor(17, 66);
+    canvas.print("[A]/Up Gas  [B] Brake");
+    canvas.setCursor(8, 77);
+    canvas.print("[JOY] Steer, press=Pause");
 
     canvas.setTextColor(TFT_WHITE);
     canvas.setCursor(10, 95);
@@ -404,19 +442,21 @@ inline void drawTitleScreen(TFT_eSprite& canvas, uint32_t bestLapTime) {
 // ============================================================
 //  drawFinishScreen — Finish screen (results + best lap + menu)
 //  canvas      : TFT sprite
-//  pos         : Player finish position (1 = 1st)
+//  pos         : Player finish position (1 = 1st, green frame)
+//  raceTime    : Total race time (ms)
 //  bestLapTime : Best lap time (ms, 0 = none)
 //  newRecord   : New record achieved (for highlight)
 // ============================================================
-inline void drawFinishScreen(TFT_eSprite& canvas, int pos, uint32_t bestLapTime, bool newRecord) {
+inline void drawFinishScreen(TFT_eSprite& canvas, int pos, uint32_t raceTime, uint32_t bestLapTime, bool newRecord) {
     canvas.fillSprite(TFT_BLACK);
+    uint16_t accent = pos == 1 ? TFT_GREEN : TFT_RED;
 
     canvas.fillRoundRect(15, 12, 130, 108, 5, COL_PANEL);
-    canvas.drawRoundRect(15, 12, 130, 108, 5, TFT_RED);
-    canvas.drawRoundRect(16, 13, 128, 106, 4, COL_RED_DARK);
+    canvas.drawRoundRect(15, 12, 130, 108, 5, accent);
+    canvas.drawRoundRect(16, 13, 128, 106, 4, (accent >> 1) & COL_DARKEN_MASK);
 
     canvas.setTextSize(2);
-    canvas.setTextColor(TFT_RED);
+    canvas.setTextColor(accent);
     const char* title = "FINISH!";
     int titleW = strlen(title) * 12;
     canvas.setCursor((SW - titleW) / 2, 20);
@@ -433,10 +473,15 @@ inline void drawFinishScreen(TFT_eSprite& canvas, int pos, uint32_t bestLapTime,
 
     canvas.setTextSize(1);
     canvas.setTextColor(TFT_WHITE);
-    canvas.setCursor(30, 70);
+    canvas.setCursor(30, 62);
+    canvas.print("Time:  ");
+    canvas.setCursor(75, 62);
+    canvas.printf("%lu.%02lu", (unsigned long)min(raceTime / 1000, 9999UL),
+                  (unsigned long)((raceTime % 1000) / 10));
+    canvas.setCursor(30, 73);
     canvas.print("Best:  ");
     canvas.setTextColor(TFT_GREEN);
-    canvas.setCursor(75, 70);
+    canvas.setCursor(75, 73);
     if (bestLapTime > 0)
         canvas.printf("%lu.%02lu", (unsigned long)min(bestLapTime / 1000, 9999UL),
                       (unsigned long)((bestLapTime % 1000) / 10));
@@ -448,7 +493,7 @@ inline void drawFinishScreen(TFT_eSprite& canvas, int pos, uint32_t bestLapTime,
         canvas.setTextSize(1);
         canvas.setTextColor(TFT_YELLOW);
         const char* rec = "NEW RECORD!";
-        canvas.setCursor((SW - strlen(rec) * 6) / 2, 84);
+        canvas.setCursor((SW - strlen(rec) * 6) / 2, 85);
         canvas.print(rec);
     }
 
@@ -476,9 +521,11 @@ inline void drawPauseScreen(TFT_eSprite& canvas) {
 //  aiCars     : AI opponent array
 //  playerLap  : Player lap count
 //  aiLap      : AI lap array
+//  force      : Degisiklik denetimini atla, hep ciz
 // ============================================================
 inline void drawRadar(U8G2_SH1106_128X64_NONAME_F_HW_I2C& oled, const Racer& player,
-                      const Racer* aiCars, int playerLap, const int* aiLap) {
+                      const Racer* aiCars, int playerLap, const int* aiLap,
+                      bool force = false) {
     (void)aiLap;
     // Dirty flag: only generate I2C traffic if values change
     static int lastLap = -1, lastSpeed = -1, lastPX = -1, lastPY = -1;
@@ -486,7 +533,7 @@ inline void drawRadar(U8G2_SH1106_128X64_NONAME_F_HW_I2C& oled, const Racer& pla
     int spd = (int)(player.speed / MAX_SPEED * 100);
     int px = (int)player.x, py = (int)player.y;
 
-    bool changed = (lastLap != playerLap || lastSpeed != spd ||
+    bool changed = force || (lastLap != playerLap || lastSpeed != spd ||
                     abs(lastPX - px) > 2 || abs(lastPY - py) > 2);
     if (!changed) {
         for (int i = 0; i < NUM_AI; i++) {
@@ -507,7 +554,7 @@ inline void drawRadar(U8G2_SH1106_128X64_NONAME_F_HW_I2C& oled, const Racer& pla
 
     float cx = MAP_W / 2.0f, cy = MAP_H / 2.0f;
     float ra = MAP_W / 2.0f - 26, rb = MAP_H / 2.0f - 26;
-    const int ox = 64, oy = 25;
+    const int ox = 64, oy = 28;   // pist y = 2..47: kalkis cizgisindeki araclar da sigar
     const float scX = 0.40f;
     const float scY = 0.30f;
 
@@ -528,7 +575,7 @@ inline void drawRadar(U8G2_SH1106_128X64_NONAME_F_HW_I2C& oled, const Racer& pla
     }
 
     int ppx = ox + (int)((player.x - cx) * scX);
-    int ppy = oy + (int)((player.y - cy) * scY);
+    int ppy = constrain(oy + (int)((player.y - cy) * scY), 2, 48);   // cimdeyken yaziya binmesin
     oled.drawBox(ppx - 2, ppy - 2, 5, 5);
 
     oled.drawHLine(0, 51, 128);

@@ -87,8 +87,10 @@ bool showFps = false;
 bool soundEnabled = true;
 void playSound(uint16_t f, uint32_t d) { osPlaySound(f, d, soundEnabled); }
 void saveHighScoreIfNeeded() {
-    if (score > highScore) {
-        highScore = score;
+    // Animasyonu suren satirlarin puani henuz skora eklenmedi; rekora dahil et
+    int finalScore = score + (clearing ? SCORE_TABLE[numFullRows] * level : 0);
+    if (finalScore > highScore) {
+        highScore = finalScore;
         osSaveHighScore("hs_tetris", highScore);
     }
 }
@@ -199,6 +201,9 @@ void enterGameMenu() {
     clearing = false;
     numFullRows = 0;
     fanfare.active = false;
+    score = 0;               // rekor yukarida kaydedildi; OLED eski oyunu gostermesin
+    linesTotal = 0;
+    level = 1;
     state = MENU;
     updateOLED(true);
 }
@@ -406,6 +411,13 @@ void setup() {
     // Rastgele tohum (7-bag icin)
     randomSeed(analogRead(JOY_Y) ^ (analogRead(JOY_X) << 8) ^ micros());
 
+    // Acilista basili tutulan tus yeni basis sayilmasin
+    prevBtnA = digitalRead(BTN_A);
+    prevBtnB = digitalRead(BTN_B);
+    prevBtnC = digitalRead(BTN_C);
+    prevBtnD = digitalRead(BTN_D);
+
+    updateOLED(true);   // menude bos kalmasin
     state = MENU;
     lastFrameMs = millis();
     fpsStartTime = millis();
@@ -415,20 +427,21 @@ void setup() {
 //  LOOP
 // ============================================================
 void loop() {
-    // ---- JOY_SW: Pause'a gir (kenar tespiti). Devam artik [A] ile. ----
-    bool currJoySw = digitalRead(JOY_SW);
-    if (prevJoySw && !currJoySw && state == PLAYING) {
-        state = PAUSE;
-        pauseStartMs = millis();
-        fanfare.active = false;
-        playSound(NOTE_G4, 40);
-    }
-    prevJoySw = currJoySw;
-
     // ---- Kare hizi siniri (60 FPS) ----
     unsigned long now = millis();
     if (now - lastFrameMs < FRAME_MS) return;
     lastFrameMs = now;
+
+    // ---- JOY_SW: Pause'a gir (kenar tespiti). Devam [A] ile. ----
+    // Karede bir okunur: birakma titresimi yeni basis sayilip pause'u acmasin
+    bool currJoySw = digitalRead(JOY_SW);
+    if (prevJoySw && !currJoySw && state == PLAYING) {
+        state = PAUSE;
+        pauseStartMs = now;      // millis() olsa now'dan buyuk cikip tus kilidini atlatabilir
+        fanfare.active = false;
+        playSound(NOTE_G4, 40);
+    }
+    prevJoySw = currJoySw;
 
     // ---- FPS hesabi ----
     fpsFrameCount++;
@@ -583,6 +596,9 @@ void loop() {
             drawPauseOverlay(canvas);
             checkScreenshot(canvas);
             canvas.pushSprite(0, 0);
+
+            // Pause oncesi basis menu komutu sayilmasin
+            if (now - pauseStartMs < PAUSE_LOCK_MS) break;
 
             if (pressA) {              // [A] Continue (diger oyunlarla tutarli)
                 unsigned long resumeMs = millis();

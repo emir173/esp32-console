@@ -72,6 +72,13 @@ inline void handleUseAction(uint32_t now, float dt) {
                         else            { playSound(NOTE_C4, 80); }
                         startDoorAnim(tx, ty);
                     }
+                } else if (block == 7) {
+                    // Anahtar yok. Açılmakta olan kilitli kapı da 7'dir (anahtarı harcandı): uyarma.
+                    if (doorAnimT(tx, ty) < 0) {
+                        keyMsgOn = true;
+                        keyMsgMs = now;
+                        playSound(NOTE_A3, 100);
+                    }
                 } else if (block == 8) {
                     // Çıkış switch'i basılır; TaskEngine flip karesini gösterip
                     // intermission/victory ekranını çizer (loadLevel de orada).

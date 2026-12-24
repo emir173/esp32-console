@@ -902,13 +902,13 @@ inline void drawHUD(TFT_eSprite &cv, int floorNum, int fps, bool showFpsFlag) {
     // Kat (cyan)
     cv.setTextColor(COL_PLAYER);
     cv.setCursor(HUD_FLOOR_X, HUD_TEXT_Y);
-    cv.print("F:");
+    cv.print(floorNum < 100 ? "F:" : "F");   // 3 basamakta ":" düşer, LV ile çakışmaz
     cv.print(floorNum);
 
     // Seviye (sarı)
     cv.setTextColor(COL_KEY);
     cv.setCursor(HUD_LVL_X, HUD_TEXT_Y);
-    cv.print("LV:");
+    cv.print(player.lvl < 100 ? "LV:" : "LV");   // 3 basamakta G: ile çakışmaz
     cv.print(player.lvl);
 
     // Altın (turuncu) — FPS açıkken de görünür
@@ -917,10 +917,10 @@ inline void drawHUD(TFT_eSprite &cv, int floorNum, int fps, bool showFpsFlag) {
     cv.print("G:");
     cv.print(player.gold);
 
-    // FPS (koşullu, sağ köşe)
+    // FPS (koşullu) — minimap'in altında; HUD'da 4+ basamaklı altınla çakışmasın
     if (showFpsFlag) {
         cv.setTextColor(COL_HUD_TEXT);
-        cv.setCursor(HUD_FPS_X, HUD_TEXT_Y);
+        cv.setCursor(MM_X, MM_Y + MM_H + 2);
         cv.print(fps);
     }
 
@@ -977,8 +977,10 @@ inline void drawMinimap(TFT_eSprite &cv) {
 // ------------------------------------------------------------
 //  OYUN İÇİ MESAJ — alt orta, süreli
 // ------------------------------------------------------------
+inline bool messageActive() { return millis() < gameMsgUntil && gameMsg[0] != '\0'; }
+
 inline void drawMessage(TFT_eSprite &cv) {
-    if (millis() >= gameMsgUntil || gameMsg[0] == '\0') return;
+    if (!messageActive()) return;
     int w = strlen(gameMsg) * FONT_W + 6;
     int x = (SCR_W - w) / 2;
     int y = SCR_H - FONT_H - 6;
@@ -988,6 +990,15 @@ inline void drawMessage(TFT_eSprite &cv) {
     cv.setTextColor(COL_KEY);
     cv.setCursor(x + 3, y);
     cv.print(gameMsg);
+}
+
+// Panelin alt satırı: mesaj varken tuş ipucunun yerinde mesaj görünür
+// (sahnedeki mesaj kutusu panelin altında kalıyordu).
+inline void drawPanelHint(TFT_eSprite &cv, const char *hint, int y) {
+    if (!messageActive()) { drawCentered(cv, hint, y, COL_HUD_TEXT); return; }
+    int w = strlen(gameMsg) * FONT_W;
+    cv.fillRect((SCR_W - w) / 2 - 1, y - 1, w + 2, FONT_H + 1, COL_PANEL_BG);
+    drawCentered(cv, gameMsg, y, COL_KEY);
 }
 
 // ------------------------------------------------------------
@@ -1052,6 +1063,7 @@ inline void drawMenu(TFT_eSprite &cv, int bestFloor, bool hasSave, int cursor) {
 inline void drawGameOver(TFT_eSprite &cv, int floorNum, int kills,
                          int bestFloor, bool newRecord) {
     dimOverlay(cv);   // sahneyi karart (dungeon'a ozel)
+    cv.fillRect(0, 0, SCR_W, HUD_H, COL_BG);   // Kutu y=6'da başlar: yarısı örtülen HUD yazıları görünmesin
 
     // Ortak OS game-over: 4 satirlik veri-gudumlu tablo (: sutunu hizali).
     // Best satiri rekorda "NEW BEST!" ile yanip soner (eski davranis korundu).
@@ -1096,7 +1108,7 @@ inline void drawLevelClear(TFT_eSprite &cv, int floorNum, int kills) {
 
     int nextB = biomeForFloor(floorNum + 1);
     if (nextB != currentBiome) {
-        drawCentered(cv, "ENTERING NEW BIOME...", 92, BIO_FLOOR[nextB]);
+        drawCentered(cv, "ENTERING NEW BIOME...", 92, COL_HUD_TEXT);  // Zemin rengi siyahta okunmuyordu
     } else {
         snprintf(buf, sizeof(buf), "Loading floor %d...", floorNum + 1);
         drawCentered(cv, buf, 92, COL_EMPTY_SLOT);
@@ -1168,7 +1180,7 @@ inline void drawInventoryScreen(TFT_eSprite &cv) {
     if (inventory.count == 0) {
         drawCentered(cv, "Empty!", INV_PANEL_Y + INV_PANEL_H / 2 - FONT_H / 2,
                      COL_EMPTY_SLOT);
-        drawCentered(cv, "[C] Close", INV_PANEL_Y + INV_PANEL_H - 10, COL_HUD_TEXT);
+        drawPanelHint(cv, "[C] Close", INV_PANEL_Y + INV_PANEL_H - 10);
         return;
     }
 
@@ -1196,7 +1208,7 @@ inline void drawInventoryScreen(TFT_eSprite &cv) {
         }
     }
 
-    drawCentered(cv, "[A] Use [C] Close", INV_PANEL_Y + INV_PANEL_H - 10, COL_HUD_TEXT);
+    drawPanelHint(cv, "[A] Use [C] Close", INV_PANEL_Y + INV_PANEL_H - 10);
 }
 
 // ============================================================
@@ -1204,7 +1216,7 @@ inline void drawInventoryScreen(TFT_eSprite &cv) {
 // ============================================================
 
 // ------------------------------------------------------------
-//  BÜYÜ MENÜSÜ — INVENTORY benzeri panel (BTN_D ile açılır)
+//  BÜYÜ MENÜSÜ — INVENTORY benzeri panel (oyunda BTN_B ile açılır)
 // ------------------------------------------------------------
 inline void drawSpellMenu(TFT_eSprite &cv) {
     dimOverlay(cv);
@@ -1256,7 +1268,7 @@ inline void drawSpellMenu(TFT_eSprite &cv) {
         cv.print(buf);
     }
 
-    drawCentered(cv, "[A] Cast [B] Close", INV_PANEL_Y + INV_PANEL_H - 10, COL_HUD_TEXT);
+    drawPanelHint(cv, "[A] Cast [B] Close", INV_PANEL_Y + INV_PANEL_H - 10);
 }
 
 // ------------------------------------------------------------
@@ -1288,14 +1300,14 @@ inline void drawMerchantScreen(TFT_eSprite &cv) {
     drawCentered(cv, "MERCHANT", MER_PANEL_Y + 3, COL_CHEST);
 
     char buf[26];
-    snprintf(buf, sizeof(buf), "Altin: %d", player.gold);
+    snprintf(buf, sizeof(buf), "Gold: %d", player.gold);
     drawCentered(cv, buf, MER_PANEL_Y + 13, COL_KEY);
 
     constexpr int LIST_Y  = MER_PANEL_Y + 25;   // Satır listesi başlangıcı
     constexpr int ROW_H   = 9;                  // Satır yüksekliği
     constexpr int COL_ACT = MER_PANEL_X + 10;   // "AL"/"SAT" sütunu
-    constexpr int COL_NAM = MER_PANEL_X + 34;   // Eşya adı sütunu
-    constexpr int COL_PRC = MER_PANEL_X + 120;  // Fiyat sütunu
+    constexpr int COL_NAM = MER_PANEL_X + 37;   // Eşya adı sütunu
+    constexpr int COL_PRC = MER_PANEL_X + 121;  // Fiyat sütunu
     cv.setTextSize(1);
 
     for (int i = 0; i < TRADE_ROWS; i++) {
@@ -1326,7 +1338,7 @@ inline void drawMerchantScreen(TFT_eSprite &cv) {
         cv.print(buf);
     }
 
-    drawCentered(cv, "[A] Trade [C] Close", MER_PANEL_Y + MER_PANEL_H - 9, COL_HUD_TEXT);
+    drawPanelHint(cv, "[A] Trade [C] Close", MER_PANEL_Y + MER_PANEL_H - 9);
 }
 
 // ------------------------------------------------------------

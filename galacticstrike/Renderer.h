@@ -90,8 +90,8 @@ inline void drawEnemies() {
                 canvas.fillRect(sx - 4, sy - 3, 3, 3, RGB(255, 80, 80));
                 canvas.fillRect(sx + 2, sy - 3, 3, 3, RGB(255, 80, 80));
                 int bw = 16 * e.hp / e.maxHp;
+                canvas.fillRect(sx - 8, sy - 9, 16, 2, RGB(100, 100, 100));
                 canvas.fillRect(sx - 8, sy - 9, bw, 2, RGB(255, 60, 60));
-                canvas.drawRect(sx - 8, sy - 9, 16, 2, RGB(100, 100, 100));
                 break;
         }
     }
@@ -140,11 +140,11 @@ inline void drawHUD() {
     canvas.setTextColor(COL_HUD_TXT);
 
     canvas.setCursor(2, SCR_H - HUD_H + 2);
-    canvas.printf("SCR:%d", ship.score);
-    int scoreEndX = canvas.getCursorX() + 4;   // skor metninin bitis noktasi + bosluk
+    canvas.printf("S:%d", ship.score);
+    int scoreEndX = canvas.getCursorX() + 2;   // skor metninin bitis noktasi + bosluk
 
     for (int i = 0; i < ship.hp; i++) {
-        canvas.fillRect(scoreEndX + i * 7, SCR_H - HUD_H + 4, 5, 5, RGB(255, 60, 60));
+        canvas.fillRect(scoreEndX + i * 6, SCR_H - HUD_H + 4, 5, 5, RGB(255, 60, 60));
     }
 
     char wStr[16];
@@ -158,17 +158,18 @@ inline void drawHUD() {
         char fpsStr[16];
         snprintf(fpsStr, sizeof(fpsStr), "FPS:%d", currentFPS);
         int fpsW = strlen(fpsStr) * 6;
-        int fpsX = 158 - wLen - fpsW - 4;
+        int fpsX = 158 - wLen - fpsW - 2;
         canvas.setTextColor(RGB(100, 255, 100));
         canvas.setCursor(fpsX, SCR_H - HUD_H + 2);
         canvas.print(fpsStr);
     }
 
+    int pwrX = scoreEndX + ship.maxHp * 6;   // isaretler can karelerinin sagina
     if (ship.tripleTimer > 0.0f) {
-        canvas.fillRect(88, SCR_H - HUD_H + 4, 3, 5, COL_PWR_TRIPLE);
+        canvas.fillRect(pwrX, SCR_H - HUD_H + 4, 3, 5, COL_PWR_TRIPLE);
     }
     if (ship.shieldTimer > 0.0f) {
-        canvas.fillRect(93, SCR_H - HUD_H + 4, 3, 5, COL_PWR_SHIELD);
+        canvas.fillRect(pwrX + 4, SCR_H - HUD_H + 4, 3, 5, COL_PWR_SHIELD);
     }
 }
 

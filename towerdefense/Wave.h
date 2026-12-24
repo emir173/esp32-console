@@ -26,7 +26,7 @@ struct WaveSpawn {
 // ------------------------------------------------------------
 WaveSpawn waveGroups[MAX_WAVE_GROUPS];
 int   waveGroupCount = 0;   // Bu dalgadaki grup sayısı
-int   waveNum        = 0;   // Mevcut dalga numarası, 1..30 sürekli (skor)
+int   waveNum        = 0;   // Mevcut dalga numarası, 1..45 sürekli (skor)
 int   currentLevel   = 1;   // Mevcut bölüm (1..LEVEL_COUNT)
 bool  waveRunning    = false;  // Dalga aktif mi (spawn/savaş)
 float prepLeft       = 0.0f;   // Dalga öncesi geri sayım (sn), 0 = yok

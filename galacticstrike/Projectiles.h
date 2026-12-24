@@ -32,7 +32,7 @@ inline void spawnExplosion(float x, float y) {
 
 // spawnPowerUp — Belirtilen konumda (%25 olasilikla) power-up dogurur
 inline void spawnPowerUp(float x, float y) {
-    if (random(0, 100) > 25) return;
+    if (random(0, 100) >= 25) return;
     for (int i = 0; i < MAX_POWERUPS; i++) {
         if (!powerUps[i].active) {
             PwrType t = (PwrType)random(0, 3);
@@ -132,8 +132,9 @@ inline void updateCollisions(float dt) {
         for (int e = 0; e < MAX_ENEMIES; e++) {
             if (!enemies[e].active) continue;
             float ew = (enemies[e].type == EN_BOSS) ? 16 : 8;
+            float eh = (enemies[e].type == EN_BOSS) ? 11.0f : 8.0f;   // dikey sinir; boss govdesi daha uzun
             if (fabsf(enemies[e].x - ship.x) < ew/2 + SHIP_W/2 &&
-                fabsf(enemies[e].y - ship.y) < 8) {
+                fabsf(enemies[e].y - ship.y) < eh) {
                 ship.hp--;
                 ship.invincTimer = 3.0f;
                 spawnExplosion(ship.x, ship.y);

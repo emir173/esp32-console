@@ -133,7 +133,7 @@ void scheduleSecondTone(uint16_t note, uint32_t duration, unsigned long waitMs) 
 }
 
 void updateSweep(unsigned long now) {
-    if (sweepIndex < sweepCount && now >= sweepNextMs) {
+    if (sweepIndex < sweepCount && !timerActive(now, sweepNextMs)) {
         playSound(sweepNotes[sweepIndex], sweepDurations[sweepIndex]);
         sweepIndex++;
         sweepNextMs = now + 40;
@@ -155,11 +155,30 @@ bool showFps = false;
 
 // ============ Button ============
 int prevBtnA = HIGH;
+int prevBtnB = HIGH;
+
+// Yarim birakilan oyunun rekoru kaybolmasin.
+void saveBestIfNeeded() {
+    if (score > highScore) {
+        highScore = score;
+        osSaveHighScore("hs_snake", highScore);
+    }
+}
+
+// Kayan sprite'in acikta biraktigi kenarda eski kare kalmasin.
+void presentShakenFrame() {
+    if (shake.offsetX > 0) tft.fillRect(0, 0, shake.offsetX, SCR_H, TFT_BLACK);
+    if (shake.offsetX < 0) tft.fillRect(SCR_W + shake.offsetX, 0, -shake.offsetX, SCR_H, TFT_BLACK);
+    if (shake.offsetY > 0) tft.fillRect(0, 0, SCR_W, shake.offsetY, TFT_BLACK);
+    if (shake.offsetY < 0) tft.fillRect(0, SCR_H + shake.offsetY, SCR_W, -shake.offsetY, TFT_BLACK);
+    canvas.pushSprite(shake.offsetX, shake.offsetY);
+}
 
 // ============================================================
 //  Return to OS Launcher
 // ============================================================
 void returnToOS() {
+    saveBestIfNeeded();
     osReturnToOS(tft, soundEnabled);
 }
 
@@ -401,6 +420,11 @@ void setup() {
 
     particles.clear();
     food.init();
+    // Acilista basili tus yeni basis sayilmasin.
+    prevBtnA = digitalRead(BTN_A);
+    prevBtnB = digitalRead(BTN_B);
+    prevBtnC = digitalRead(BTN_C);
+    prevBtnD = digitalRead(BTN_D);
     state = MENU;
     lastFrameMs = millis();
     fpsStartTime = millis();
@@ -412,24 +436,23 @@ void setup() {
 //  LOOP
 // ============================================================
 void loop() {
-    // ---- JOY_SW: Pause toggle ----
-    static bool prevJoySw = true;
-    bool currJoySw = digitalRead(JOY_SW);
-    if (prevJoySw && !currJoySw) {
-        if (state == PLAYING && !deathCinematic) {
-            pauseStartMs = millis();
-            state = PAUSE;
-            playSound(NOTE_G4, 50);
-        }
-    }
-    prevJoySw = currJoySw;
-
     // ---- Frame rate control ----
     unsigned long now = millis();
     if (now - lastFrameMs < FRAME_MS) return;
     float dt = (now - lastFrameMs) / 1000.0f;
     if (dt > 0.05f) dt = 0.05f;
     lastFrameMs = now;
+
+    // ---- JOY_SW: Pause ----
+    // Karede bir okunur: birakma titresimi yeni basis sayilip pause'u acmasin.
+    static bool prevJoySw = true;
+    bool currJoySw = digitalRead(JOY_SW);
+    if (prevJoySw && !currJoySw && state == PLAYING && !deathCinematic) {
+        pauseStartMs = now;      // millis() now'dan buyuk cikip tus kilidini atlatabilir
+        state = PAUSE;
+        playSound(NOTE_G4, 50);
+    }
+    prevJoySw = currJoySw;
 
     // ---- FPS Calculation ----
     fpsFrameCount++;
@@ -446,6 +469,11 @@ void loop() {
     int btnA = digitalRead(BTN_A);
     bool pressA = (btnA == LOW && prevBtnA == HIGH);
     prevBtnA = btnA;
+
+    // ---- BTN_B: Edge detection ----
+    int btnB = digitalRead(BTN_B);
+    bool pressB = (btnB == LOW && prevBtnB == HIGH);
+    prevBtnB = btnB;
 
     // ---- BTN_C / BTN_D: Edge detection (power-up) ----
     int btnC = digitalRead(BTN_C);
@@ -471,7 +499,7 @@ void loop() {
                 resetGame();
                 break;
             }
-            if (!digitalRead(BTN_B)) {
+            if (pressB) {
                 returnToOS();
                 break;
             }
@@ -488,7 +516,7 @@ void loop() {
         case PLAYING: {
             // ---- Ölüm sinematiği (Hamle 6B) — async, delay yok ----
             if (deathCinematic) {
-                while (deathSegmentIdx < snake.len && now >= deathNextSegmentMs) {
+                while (deathSegmentIdx < snake.len && !timerActive(now, deathNextSegmentMs)) {
                     int i = deathSegmentIdx;
                     particles.spawn(
                         snake.x[i] * GRID + (float)GRID / 2,
@@ -504,10 +532,22 @@ void loop() {
                 }
                 shake.update();
                 particles.update(dt);
-                if (now < deathFlashEndMs) {
+                if (timerActive(now, deathFlashEndMs)) {
                     canvas.fillSprite(TFT_WHITE);
                 } else {
+                    if (needBgRender) {
+                        renderBackground(bgSprite, level, arenaInset);
+                        needBgRender = false;
+                    }
                     drawBackground(canvas, bgSprite);
+                    // Engel (Seviye 2+): sinematik boyunca gorunsun
+                    if (level >= 2) {
+                        int ox = COLS / 2 - 1, oy = ROWS / 2 - 1;
+                        if (ox >= arenaInset && ox + 1 < COLS - arenaInset &&
+                            oy >= arenaInset && oy + 1 < ROWS - arenaInset) {
+                            canvas.fillRect(ox * GRID, OFFSET_Y + oy * GRID, 2 * GRID, 2 * GRID, TFT_ORANGE);
+                        }
+                    }
                     drawArenaWalls(canvas, arenaInset, shrinkFlashEndMs, false);
                     drawFood(canvas, food);
                     for (int i = deathSegmentIdx; i < snake.len; i++) {
@@ -519,13 +559,13 @@ void loop() {
                     canvas.drawRect(1, 1, SCR_W - 2, SCR_H - 2, TFT_RED);
                 }
                 checkScreenshot(canvas);
-                canvas.pushSprite(shake.offsetX, shake.offsetY);
+                presentShakenFrame();
                 break;
             }
 
             // ---- Power-Up: aktiflik + sarj dolumu ----
-            bool ghostActive = (now < ghostActiveUntil);
-            bool magnetActive = (now < magnetActiveUntil);
+            bool ghostActive = timerActive(now, ghostActiveUntil);
+            bool magnetActive = timerActive(now, magnetActiveUntil);
             if (!ghostActive) {
                 ghostCharge += dt / (GHOST_RECHARGE_MS / 1000.0f);
                 if (ghostCharge > 1.0f) ghostCharge = 1.0f;
@@ -606,7 +646,7 @@ void loop() {
             // Suresi dolan zehir, bu karede carpismaya neden olmamali.
             food.updatePoison();
 
-            if (now - lastMoveMs >= moveInterval && now > frozenUntil) {
+            if (now - lastMoveMs >= moveInterval && !timerActive(now, frozenUntil)) {
                 lastMoveMs = now;
 
                 // Compute new head position
@@ -661,6 +701,8 @@ void loop() {
 
                 bool atePoison = (food.poisonActive && newX == food.poisonX &&
                                   newY == food.poisonY);
+                // Miknatis yemi zehirle ayni adimda tuketmesin.
+                if (atePoison) ate = false;
 
                 // ---- Move snake (includes self-hit check) ----
                 if (!snake.move(newX, newY, ate, atePoison, ghostActive)) {
@@ -697,11 +739,12 @@ void loop() {
                             shake.trigger(2.0f);
                             comboFlashEndMs = now + 150;
                             startSweep(NOTE_G5, NOTE_E5, NOTE_D5);
+                            sweepNextMs = now + 70;  // once zehir sesi (60 ms) duyulsun
                         }
                         comboCount = 0;
                         comboExpireMs = 0;
                     } else {
-                        if (comboCount > 0 && now <= comboExpireMs) comboCount++;
+                        if (comboCount > 0 && timerActive(now, comboExpireMs)) comboCount++;
                         else comboCount = 1;
                         comboExpireMs = now + COMBO_WINDOW_MS;
                         if (food.foodType == FOOD_GOLD)
@@ -749,6 +792,10 @@ void loop() {
                     if (ate) {
                         foodsEaten++;
                         if (arenaInset > 0) {
+                            // En dar alandan ya da govdenin erteledigi daralma beklerken
+                            // gelen genisleme hemen geri alinmasin.
+                            if (arenaInset >= ARENA_SHRINK_MAX ||
+                                now - arenaLastShrinkMs >= ARENA_SHRINK_INTERVAL_MS) arenaLastShrinkMs = now;
                             arenaInset -= ARENA_EXPAND_ON_EAT;
                             if (arenaInset < 0) arenaInset = 0;
                             needBgRender = true;
@@ -762,7 +809,7 @@ void loop() {
                 }
             }
 
-            if (comboCount > 0 && now > comboExpireMs) {
+            if (comboCount > 0 && !timerActive(now, comboExpireMs)) {
                 if (comboCount > 1) {
                     startSweep(NOTE_G5, NOTE_E5, NOTE_D5);
                 }
@@ -796,7 +843,7 @@ void loop() {
 
             bool aboutToShrink = false;
             if (arenaInset < ARENA_SHRINK_MAX &&
-                now - arenaStartMs >= ARENA_SHRINK_START_MS &&
+                now - arenaStartMs >= (ARENA_SHRINK_START_MS - 2000) &&
                 now - arenaLastShrinkMs >= (ARENA_SHRINK_INTERVAL_MS - 2000)) {
                 aboutToShrink = true;
             }
@@ -824,14 +871,14 @@ void loop() {
             drawPowerUpStatus(canvas, ghostCharge, magnetCharge, ghostActive, magnetActive, gActiveFrac, mActiveFrac);
 
             float comboFrac = 0.0f;
-            if (comboCount > 1 && comboExpireMs > now) {
+            if (comboCount > 1 && timerActive(now, comboExpireMs)) {
                 comboFrac = (float)(comboExpireMs - now) / (float)COMBO_WINDOW_MS;
                 if (comboFrac > 1.0f) comboFrac = 1.0f;
             }
             drawComboBar(canvas, comboCount, comboFrac);
 
             checkScreenshot(canvas);
-            canvas.pushSprite(shake.offsetX, shake.offsetY);
+            presentShakenFrame();
             break;
         }
 
@@ -843,14 +890,12 @@ void loop() {
             if (pressA && now - gameOverMs > 600) {
                 playSound(NOTE_D5, 50);
                 resetGame();
-            }
-            if (!digitalRead(BTN_B) && now - gameOverMs > 600) {
+            } else if (pressB && now - gameOverMs > 600) {
                 playSound(NOTE_G4, 50);
                 resetGame();
                 state = MENU;
                 delay(200);
-            }
-            if (!digitalRead(BTN_C) && now - gameOverMs > 600) {
+            } else if (pressC && now - gameOverMs > 600) {
                 returnToOS();
             }
             break;
@@ -881,17 +926,18 @@ void loop() {
                          ? COMBO_TRAIL_HIGH : COMBO_TRAIL_LOW;
             drawTrail(canvas, snake, trailLen);
             // Pause ekraninda kalan sure ve engel uyarisi donuk kalsin.
-            bool ghostActiveP = (pauseStartMs < ghostActiveUntil);
+            bool ghostActiveP = timerActive(pauseStartMs, ghostActiveUntil);
+            bool magnetActiveP = timerActive(pauseStartMs, magnetActiveUntil);
             drawSnakeFull(canvas, snake, 2.0f, ghostActiveP);
             particles.draw(canvas);
             drawHUD(canvas, score, currentFPS, showFps);
 
             float gActiveFracP = ghostActiveP ? (float)(ghostActiveUntil - pauseStartMs) / GHOST_DURATION_MS : 0.0f;
-            float mActiveFracP = (pauseStartMs < magnetActiveUntil) ? (float)(magnetActiveUntil - pauseStartMs) / MAGNET_DURATION_MS : 0.0f;
-            drawPowerUpStatus(canvas, ghostCharge, magnetCharge, ghostActiveP, (pauseStartMs < magnetActiveUntil), gActiveFracP, mActiveFracP);
+            float mActiveFracP = magnetActiveP ? (float)(magnetActiveUntil - pauseStartMs) / MAGNET_DURATION_MS : 0.0f;
+            drawPowerUpStatus(canvas, ghostCharge, magnetCharge, ghostActiveP, magnetActiveP, gActiveFracP, mActiveFracP);
 
             float comboFracP = 0.0f;
-            if (comboCount > 1 && comboExpireMs > pauseStartMs) {
+            if (comboCount > 1 && timerActive(pauseStartMs, comboExpireMs)) {
                 comboFracP = (float)(comboExpireMs - pauseStartMs) / (float)COMBO_WINDOW_MS;
                 if (comboFracP > 1.0f) comboFracP = 1.0f;
             }
@@ -903,17 +949,17 @@ void loop() {
             checkScreenshot(canvas);
             canvas.pushSprite(0, 0);
 
+            if (now - pauseStartMs < PAUSE_LOCK_MS) break;
             if (pressA) {
                 playSound(NOTE_D5, 40);
                 resumeGame(now);
-            }
-            if (!digitalRead(BTN_B)) {
+            } else if (pressB) {
                 playSound(NOTE_G4, 50);
+                saveBestIfNeeded();
                 resetGame();
                 state = MENU;
                 delay(200);
-            }
-            if (!digitalRead(BTN_C)) {
+            } else if (pressC) {
                 playSound(NOTE_G4, 50);
                 returnToOS();
             }

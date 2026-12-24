@@ -72,6 +72,7 @@ constexpr uint32_t DYING_STEP        = 300;   // Olum animasyon adim araligi
 constexpr uint32_t SCARED_DURATION   = 7000;  // Power pellet korkutma suresi
 constexpr uint32_t SCARED_WARN       = 2000;  // Son 2 sn beyaz yanip sonme
 constexpr uint32_t DEBOUNCE_DELAY    = 50;    // Buton debounce (ms)
+constexpr uint32_t PAUSE_LOCK_MS     = 150;   // Pause ile ayni anda basilan tus menuye sizmasin
 
 // ============================================================
 //  Hiz sabitleri (piksel/saniye — temel)
@@ -132,6 +133,7 @@ extern TFT_eSprite canvas;
 
 extern bool soundEnabled;
 extern bool showFps;
+extern int currentFps;
 extern int score;
 extern int highScore;
 extern int lives;
@@ -142,6 +144,7 @@ extern int joyCenterY;
 extern uint32_t soundEndTime;
 extern uint32_t stateTimer;
 extern uint32_t pauseStarted;
+extern uint32_t pausedTotal;
 extern GameState state;
 extern uint8_t gameMap[ROWS][COLS];
 

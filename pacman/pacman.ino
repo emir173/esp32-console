@@ -16,6 +16,7 @@ TFT_eSPI tft = TFT_eSPI();
 TFT_eSprite canvas = TFT_eSprite(&tft);
 bool soundEnabled = true;
 bool showFps = false;
+int currentFps = 0;
 
 Actor pac;
 Ghost ghosts[NUM_GHOSTS];
@@ -23,6 +24,7 @@ uint8_t gameMap[ROWS][COLS];
 
 int score = 0;
 int highScore = 0;
+bool newRecord = false; // Bu oyunda rekor asildi mi
 int lives = 3;
 int dotsLeft = 0;
 int level = 1;
@@ -33,9 +35,11 @@ uint32_t soundEndTime = 0;
 GameState state = TITLE;
 PacmanButton buttonA, buttonB, buttonC, buttonJoy;
 uint32_t pauseStarted = 0;
+uint32_t pausedTotal = 0;   // Pause'da gecen toplam sure; Inky'nin saati bunu saymaz
 
 void saveBestIfRecord() {
     if (score > highScore) {
+        newRecord = true; // Ara kayittan sonra da korunur
         highScore = score;
         osSaveHighScore("hs_pacman", highScore);
     }
@@ -51,6 +55,7 @@ void resumeGame(uint32_t now) {
         if (ghosts[i].mode == GHOST_SCARED)
             ghosts[i].scaredUntil += now - pauseStarted;
     }
+    pausedTotal += now - pauseStarted;
     state = PLAYING;
     playSound(NOTE_D5, 40);
 }
@@ -100,6 +105,7 @@ void resetActors() {
 void resetLevel(bool fullReset) {
     if (fullReset) {
         score = 0;
+        newRecord = false;
         lives = 3;
         level = 1;
     }
@@ -139,7 +145,11 @@ void setup() {
 
     // 5) NVS ayarlari yukle
     soundEnabled = osLoadSoundSetting(true);
-    showFps = false;
+    Preferences prefs;
+    if (prefs.begin("os", true)) {
+        showFps = prefs.getBool("show_fps", false);
+        prefs.end();
+    }
     highScore = osLoadHighScore("hs_pacman", 0);
 
     // 6) SPI baslat
@@ -171,9 +181,8 @@ void setup() {
         }
     }
 
-    // 10) Joystick kalibrasyon
+    // 10) Joystick kalibrasyon: kol birakilana kadar bekle (C: OS)
     bool warn = false;
-    uint32_t calibrationStarted = millis();
     while (analogRead(JOY_X) < 1400 || analogRead(JOY_X) > 2600 ||
            analogRead(JOY_Y) < 1400 || analogRead(JOY_Y) > 2600) {
         if (!warn) {
@@ -183,13 +192,10 @@ void setup() {
             warn = true;
         }
         if (digitalRead(BTN_C) == LOW) returnToOS();
-        if (millis() - calibrationStarted >= 5000) break;
         delay(50);
     }
     if (warn) { tft.fillScreen(TFT_BLACK); delay(300); }
-    if (analogRead(JOY_X) >= 1400 && analogRead(JOY_X) <= 2600 &&
-        analogRead(JOY_Y) >= 1400 && analogRead(JOY_Y) <= 2600)
-        osCalibrateJoystick(joyCenterX, joyCenterY);
+    osCalibrateJoystick(joyCenterX, joyCenterY);
 
     uint32_t inputNow = millis();
     buttonA.reset(digitalRead(BTN_A), inputNow);
@@ -219,6 +225,16 @@ void loop() {
     if (dt > DT_CAP) dt = DT_CAP;
     if (dt < FRAME_SEC) return;
     lastFrame = now;
+
+    // 1 saniyelik FPS sayaci
+    static uint32_t fpsTimer = 0;
+    static uint32_t fpsFrames = 0;
+    fpsFrames++;
+    if (now - fpsTimer >= 1000) {
+        currentFps = fpsFrames * 1000 / (now - fpsTimer);
+        fpsFrames = 0;
+        fpsTimer = now;
+    }
 
     bool pressA = buttonA.takePress();
     bool pressB = buttonB.takePress();
@@ -264,8 +280,13 @@ void loop() {
         canvas.print("[JOY] Move");
 
         canvas.setTextColor(TFT_YELLOW);
-        canvas.setCursor(92, 110);
-        canvas.printf("Best: %d", highScore);
+        char best[18];
+        snprintf(best, sizeof(best), "Best: %d", highScore);
+        int bestX = 92;
+        int maxX = SCR_W - 2 - canvas.textWidth(best);
+        if (bestX > maxX) bestX = maxX;   // Uzun rekor sag kenari tasmasin
+        canvas.setCursor(bestX, 110);
+        canvas.print(best);
 
         checkScreenshot(canvas);
         canvas.pushSprite(0, 0);
@@ -285,8 +306,16 @@ void loop() {
     if (state == GAMEOVER || state == WIN) {
         canvas.fillSprite(TFT_BLACK);
 
-        // Ortak OS game-over/win ekrani (EN metin + otomatik skor/rekor/NEW BEST)
-        osDrawGameOver(canvas, state == WIN, score, highScore);
+        // Ortak OS game-over/win ekrani; rozet yalniz rekor asildiysa
+        char scoreText[16], bestText[16];
+        snprintf(scoreText, sizeof(scoreText), "%d", score);
+        snprintf(bestText, sizeof(bestText), "%d", highScore);
+        OsStat rows[2] = {
+            { "Score", scoreText, TFT_WHITE, TFT_YELLOW },
+            { "Best",  bestText,  TFT_WHITE, TFT_GREEN  },
+        };
+        osDrawGameOver(canvas, state == WIN, rows, 2,
+                       newRecord ? "NEW BEST!" : nullptr);
 
         checkScreenshot(canvas);
         canvas.pushSprite(0, 0);
@@ -377,7 +406,10 @@ void loop() {
         for (int i = 0; i < NUM_GHOSTS; i++) {
             moveGhost(ghosts[i], dt);
 
-            if (abs(pac.x - ghosts[i].a.x) < 5.0f && abs(pac.y - ghosts[i].a.y) < 5.0f) {
+            // Tunel agzinda mesafe ekran sarmasi uzerinden olculur
+            float ddx = abs(pac.x - ghosts[i].a.x);
+            if (ddx > SCR_W / 2) ddx = SCR_W - ddx;
+            if (ddx < 5.0f && abs(pac.y - ghosts[i].a.y) < 5.0f) {
                 if (ghosts[i].mode == GHOST_SCARED) {
                     ghosts[i].mode = GHOST_EATEN;
                     score += 200;
@@ -413,6 +445,7 @@ void loop() {
         checkScreenshot(canvas);
         canvas.pushSprite(0, 0);
 
+        if (now - pauseStarted < PAUSE_LOCK_MS) return;
         if (pressA || pressJoy) {
             resumeGame(now);
         }

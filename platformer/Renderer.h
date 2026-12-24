@@ -103,7 +103,7 @@ inline void drawHUD() {
 
     canvas.setTextColor(COL_HUD_TXT);
     char scrBuf[16];
-    snprintf(scrBuf, sizeof(scrBuf), "SCOR:%d", plr.score);
+    snprintf(scrBuf, sizeof(scrBuf), "SCR:%d", plr.score);
     int scrW = strlen(scrBuf) * 6;
     canvas.setCursor(2, 1);
     canvas.print(scrBuf);
@@ -126,6 +126,15 @@ inline void drawHUD() {
     }
 
     canvas.drawFastHLine(0, HUD_H - 1, SCR_W, COL_HUD_LINE);
+}
+
+// ============ Oyun Sahnesi ============
+inline void drawScene() {
+    canvas.fillSprite(COL_SKY);
+    drawTiles();
+    drawEnemies();
+    drawPlayer();
+    drawHUD();
 }
 
 // ============ Başlık/Menü Ekranı ============

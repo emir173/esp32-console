@@ -11,8 +11,9 @@
 //    JOY_SW  -> Pause aç/kapa (oyun sırasında TEK duraklatma yolu)
 //    BTN_A   -> Boş çimende kule kur menüsü / kule üzerinde bilgi-yönetim
 //               paneli (yükselt/sat) / menü onay
-//    BTN_B   -> OS'a dönüş (menü/pause) — oyun sırasında YILDIRIM yeteneği (v4.1)
-//    BTN_C   -> Menüde bölüm seçimi ekranını açar (oyun içinde kullanılmıyor)
+//    BTN_B   -> Menüde OS'a dönüş, pause/Game Over'da oyun menüsü, panellerde
+//               kapat — oyun sırasında YILDIRIM yeteneği (v4.1)
+//    BTN_C   -> Menüde bölüm seçimi; pause/Game Over'da OS'a dönüş
 //    BTN_D   -> Hazırlıkta: dalgayı erken başlat / Dalga sırasında: sonraki
 //               dalgayı erken çağır (canlı düşman ölmeden, bölüm içinde)
 // ============================================================
@@ -55,6 +56,7 @@ int  highScore = 0;          // Ulaşılan en yüksek dalga ("hs_towerdefense")
 bool newRecord = false;      // Bu oyunda rekor kırıldı mı
 bool startedFromL1 = true;   // Rekor yalnız bölüm 1'den başlayınca sayılır
 int  selLevel = 1;           // Bölüm seçimi ekranındaki seçili bölüm (1..9)
+int  startLevel = 1;         // Oyunun başladığı bölüm; Retry buradan başlatır
 
 GameState state = MENU;
 
@@ -72,6 +74,7 @@ int lastBonus = 0;           // Verilen bonus (ekranda gösterilir)
 // Delta-time ve zamanlayıcılar
 uint32_t lastFrameMs = 0;    // Son frame zamanı (dt hesabı)
 uint32_t stateTimer  = 0;    // State geçiş zamanlayıcısı
+uint32_t pauseStartMs = 0;   // Pause'a giriş zamanı (PAUSE_LOCK_MS kilidi için)
 float    gameTickAcc = 0;    // Düşman/kule için 60 Hz tick biriktirici
 
 // Girdi durumu
@@ -134,7 +137,7 @@ struct Fanfare {
     void start() { active = true; idx = 0; nextMs = millis(); }
     void update() {
         if (!active) return;
-        if (millis() < nextMs) return;
+        if ((int32_t)(millis() - nextMs) < 0) return;   // millis() sarmasına dayanıklı
         switch (idx) {
             case 0: playSound(NOTE_C5, FANFARE_NOTE_MS); nextMs = millis() + FANFARE_GAP_MS; break;
             case 1: playSound(NOTE_E5, FANFARE_NOTE_MS); nextMs = millis() + FANFARE_GAP_MS; break;
@@ -173,6 +176,15 @@ int readJoyVert() {
     return 0;
 }
 
+// Ekran değişince çağrılır: o an itili duran çubuk yeni bir itiş sayılmaz
+// (panelde seçim yapan çubuk imleci, imleci götüren çubuk paneli kaydırmasın).
+// Tutmaya devam edilirse normal tekrar süresinden sonra ilerler.
+void holdJoystick(uint32_t now) {
+    heldDir = readJoyDir();
+    heldNav = readJoyVert();
+    lastMoveMs = lastNavMs = now;   // karenin zamanı: fark eksiye düşmesin
+}
+
 // ------------------------------------------------------------
 //  Oyun akışı
 // ------------------------------------------------------------
@@ -196,10 +208,9 @@ void startNewGameAt(int level) {
     baseDestroyed = false;
     lightningCd = 0.0f;
     newRecord = false;
+    startLevel    = level;
     startedFromL1 = (level == 1);       // Rekor dürüstlüğü
     curX = 8; curY = 8;
-    heldDir = -1;
-    heldNav = 0;
     fanfare.active = false;
     gameTickAcc = 0;
     state = PLAYING;
@@ -217,8 +228,6 @@ void startNextLevel() {
     clearEnemies();
     clearEffects();        // Sadece görsel efektler (istatistikler korunur)
     curX = 8; curY = 8;
-    heldDir = -1;
-    heldNav = 0;
     gameTickAcc = 0;
     prepLeft = WAVE_PREP_S;
     state = PLAYING;
@@ -252,14 +261,12 @@ void tryOpenTowerMenu() {
     if (canBuildTower(curX, curY)) {
         playSound(NOTE_G4, SND_NAV_MS);   // Panel açma onayı
         tmCursor = 0;
-        heldNav = 0;
         state = TOWER_MENU;
         return;
     }
     if (towerIndexAt(curX, curY) >= 0) {
         playSound(NOTE_G4, SND_NAV_MS);   // Kule bilgi paneli
         tiCursor = 0;
-        heldNav = 0;
         state = TOWER_INFO;
         return;
     }
@@ -301,6 +308,7 @@ void drawScene() {
     drawRings(canvas);
     particles.draw(canvas);
     drawPopups(canvas);
+    if (state == PLAYING || state == TOWER_INFO) drawRangeRing(canvas, curX, curY);
     drawHUD(canvas, currentFps, showFps);
 }
 
@@ -379,6 +387,14 @@ void setup() {
     randomSeed(analogRead(JOY_Y) ^ (analogRead(JOY_X) << 8) ^ micros());
 
     initMap(1);              // Menü arkası için bölüm 1 haritası hazır olsun
+
+    // Açılışta basılı tuş yeni basış sayılmasın (launcher'dan basılı A/B/C)
+    prevBtnA  = digitalRead(BTN_A);
+    prevBtnB  = digitalRead(BTN_B);
+    prevBtnC  = digitalRead(BTN_C);
+    prevBtnD  = digitalRead(BTN_D);
+    prevJoySW = digitalRead(JOY_SW);
+
     state = MENU;
     lastFrameMs = millis();
     fpsWindowStart = millis();
@@ -413,6 +429,13 @@ void loop() {
     bool dP  = btnPressed(BTN_D, prevBtnD);
     bool swP = btnPressed(JOY_SW, prevJoySW);
 
+    // ---- Ekran değişti: itili çubuk yeni itiş sayılmasın ----
+    static GameState lastState = MENU;
+    if (state != lastState) {
+        lastState = state;
+        holdJoystick(now);
+    }
+
     switch (state) {
 
         // ---------------- MENÜ ----------------
@@ -425,7 +448,6 @@ void loop() {
             if (cP) {                               // Bölüm seçimi ekranı
                 playSound(NOTE_G4, SND_NAV_MS);
                 selLevel = 1;
-                heldDir = -1;
                 state = LEVEL_SELECT;
                 break;
             }
@@ -468,6 +490,7 @@ void loop() {
             // Pause geçişi: SADECE joystick tuşu (JOY_SW). B = yıldırım.
             if (swP) {
                 playSound(NOTE_G4, SND_PAUSE_MS);
+                pauseStartMs = now;
                 state = PAUSE;
                 break;
             }
@@ -604,7 +627,7 @@ void loop() {
                     state = PLAYING;
                     lastFrameMs = millis();
                 } else {
-                    playSound(NOTE_F4, SND_ERROR_MS);   // Para yetersiz
+                    playSound(NOTE_F4, SND_ERROR_MS);   // Para yetersiz / kule havuzu dolu
                 }
             }
 
@@ -717,6 +740,8 @@ void loop() {
         // ---------------- PAUSE ----------------
         case PAUSE: {
             drawPauseOverlay(canvas);      // v4.1: temiz düz arka plan (sahne çizmeye gerek yok)
+            // Pause öncesi/anında basılan tuş menü komutu sayılmasın (JOY_SW sekmesi dahil)
+            if (now - pauseStartMs < PAUSE_LOCK_MS) break;
             if (aP || swP) {
                 playSound(NOTE_D5, SND_RESUME_MS);     // Standart devam
                 state = PLAYING;
@@ -744,7 +769,7 @@ void loop() {
             if (now - stateTimer >= GAMEOVER_GUARD_MS) {   // 600 ms girdi koruması
                 if (aP) {
                     playSound(NOTE_D5, SND_RESTART_MS);    // Standart restart
-                    startNewGame();
+                    startNewGameAt(startLevel);
                 } else if (bP) {
                     state = MENU;
                     playSound(NOTE_G4, 50);
@@ -769,7 +794,7 @@ void loop() {
             if (now - stateTimer >= GAMEOVER_GUARD_MS) {   // 600 ms girdi koruması
                 if (aP) {
                     playSound(NOTE_D5, SND_RESTART_MS);    // Standart restart
-                    startNewGame();
+                    startNewGameAt(startLevel);
                 } else if (bP) {
                     state = MENU;
                     playSound(NOTE_G4, 50);
@@ -780,6 +805,13 @@ void loop() {
             }
             break;
         }
+    }
+
+    // Sarsıntı yalnız canlı sahnede güncellenir; donmuş ekranlarda kayık kalmasın
+    // (kayık push kenarda eski piksel şeridi bırakır)
+    if (state == PAUSE || state == TOWER_MENU || state == TOWER_INFO ||
+        state == MENU || state == LEVEL_SELECT) {
+        shake.reset();
     }
 
     // Her state'te: screenshot kontrolü + double buffer push (sarsıntılı)

@@ -60,7 +60,8 @@ void unlockAchievement(int idx) {
     if (achMask & (1u << idx)) return;        // Zaten açık
     achMask |= (1u << idx);
     osSaveHighScore("ach_dungeon", (int)achMask);
-    snprintf(achText, MSG_BUF_LEN, "ACHIEVEMENT: %s", ACH_NAMES[idx]);
+    // "UNLOCKED: " + en uzun ad (13) = 23 karakter: tampona ve ekrana sığar
+    snprintf(achText, MSG_BUF_LEN, "UNLOCKED: %s", ACH_NAMES[idx]);
     achUntil = millis() + ACH_SHOW_MS;
     playSound(NOTE_E5, SND_ACH_MS);
 }
@@ -274,7 +275,7 @@ inline Telegraph *allocTelegraph(uint32_t durMs, uint16_t color, int damage) {
 
 inline void telegraphAddTile(Telegraph *t, int x, int y) {
     if (t == nullptr || t->count >= TELE_MAX_TILES || !inMap(x, y)) return;
-    if (tiles[y][x] == TILE_WALL) return;    // Duvara işaret koyma
+    if (tiles[y][x] == TILE_WALL || tiles[y][x] == TILE_PILLAR) return;  // Duvara/sütuna işaret koyma
     t->tx[t->count] = (uint8_t)x;
     t->ty[t->count] = (uint8_t)y;
     t->count++;
@@ -746,6 +747,7 @@ inline bool castSpellAt(int idx, int tx, int ty) {
                       fogMap[ty][tx] == FOG_VIS &&
                       canPlayerWalk(tx, ty) &&
                       tileAt(tx, ty) != TILE_STAIRS &&   // Kat geçişi yürüyerek yapılır
+                      !(tx == player.tileX && ty == player.tileY) &&   // Yerinde ışınlanma manayı boşa harcar
                       enemyIndexAt(tx, ty) < 0 &&
                       !bossOccupies(tx, ty) &&
                       !(merchant.active && merchant.tileX == tx && merchant.tileY == ty) &&

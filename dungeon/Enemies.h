@@ -399,17 +399,47 @@ inline bool bossAdjacentToPlayer() {
     return false;
 }
 
-// Oyuncuya en çok yaklaştıran BOŞ yöne 1 tile (2x2 gövdeyle).
-// v3.2: 4 yönün hepsi değerlendirilir ve en iyi boş yön seçilir —
-// hiçbiri yaklaştırmıyorsa bile yürünür (sütun arkasından dolaşma).
-// Eski sürüm 2 yön deneyip vazgeçiyordu → boss sütunda kilitleniyordu.
+// Boss (bx,by) karesindeyken oyuncuya dik bitişik olur mu
+inline bool bossReachesFrom(int bx, int by) {
+    bool inCols = player.tileX >= bx && player.tileX < bx + BOSS_SIZE_TILES;
+    bool inRows = player.tileY >= by && player.tileY < by + BOSS_SIZE_TILES;
+    return (inCols && (player.tileY == by - 1 || player.tileY == by + BOSS_SIZE_TILES)) ||
+           (inRows && (player.tileX == bx - 1 || player.tileX == bx + BOSS_SIZE_TILES));
+}
+
+// 2x2 gövdeyle oyuncunun yanına giden en kısa yolun ilk yönü; yol yoksa -1.
+inline int bossPathDir() {
+    static uint8_t  first[MAP_H][MAP_W];     // 0: gidilmedi, d+1: ilk yön
+    static uint16_t queue[MAP_W * MAP_H];
+    memset(first, 0, sizeof(first));
+    int head = 0, tail = 0;
+    first[boss.tileY][boss.tileX] = 5;       // Başlangıç
+    queue[tail++] = (uint16_t)(boss.tileY * MAP_W + boss.tileX);
+    while (head < tail) {
+        int x = queue[head] % MAP_W, y = queue[head] / MAP_W;
+        head++;
+        for (int d = 0; d < 4; d++) {
+            int nx = x + DIR_DX[d], ny = y + DIR_DY[d];
+            if (!inMap(nx, ny) || first[ny][nx] || bossBlocked(nx, ny)) continue;
+            first[ny][nx] = (first[y][x] == 5) ? d + 1 : first[y][x];
+            if (bossReachesFrom(nx, ny)) return first[ny][nx] - 1;
+            queue[tail++] = (uint16_t)(ny * MAP_W + nx);
+        }
+    }
+    return -1;
+}
+
+// Oyuncunun yanına en kısa yoldan 1 tile (2x2 gövdeyle, sütunları dolaşır).
+// Yanına sığacak yer yoksa oyuncuya en çok yaklaştıran boş yöne yürür.
 inline void bossChaseStep() {
-    int bestDir = -1, bestDist = 0x7FFF;
-    for (int d = 0; d < 4; d++) {
-        int nx = boss.tileX + DIR_DX[d], ny = boss.tileY + DIR_DY[d];
-        if (bossBlocked(nx, ny)) continue;
-        int nd = abs(player.tileX - nx) + abs(player.tileY - ny);
-        if (nd < bestDist) { bestDist = nd; bestDir = d; }
+    int bestDir = bossPathDir(), bestDist = 0x7FFF;
+    if (bestDir < 0) {
+        for (int d = 0; d < 4; d++) {
+            int nx = boss.tileX + DIR_DX[d], ny = boss.tileY + DIR_DY[d];
+            if (bossBlocked(nx, ny)) continue;
+            int nd = abs(player.tileX - nx) + abs(player.tileY - ny);
+            if (nd < bestDist) { bestDist = nd; bestDir = d; }
+        }
     }
     if (bestDir < 0) return;                 // Tamamen kapalı (çok nadir)
     boss.prevX = boss.tileX; boss.prevY = boss.tileY;   // Kayma animasyonu (v3.0)

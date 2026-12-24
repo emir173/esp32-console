@@ -159,3 +159,6 @@ constexpr SongInfo SONGS[SONG_COUNT] = {
     { "Chaos Storm", SONG3_NOTES, (uint16_t)(sizeof(SONG3_NOTES) / sizeof(SongNote)),
       SONG3_MELODY, (uint8_t)(sizeof(SONG3_MELODY) / sizeof(MelNote)), 3000, 375, 3,  95.0f },
 };
+
+// Chart izgarasinin 0'a gore fazi (ms) — melodi ve nabiz buna hizalanir
+inline uint32_t beatPhase(const SongInfo *s) { return s->notes[0].timeMs % s->beatMs; }

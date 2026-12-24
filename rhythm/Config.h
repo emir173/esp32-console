@@ -71,9 +71,11 @@ constexpr int HEALTH_BAR_BOT = 106;
 constexpr unsigned long JUDGE_SHOW_MS     = 400;   // PERFECT/GOOD/OK/MISS yazisi
 constexpr unsigned long FLASH_MS          = 80;    // PERFECT hit-line beyaz flash
 constexpr unsigned long COUNTDOWN_STEP_MS = 800;   // 3-2-1-GO adim suresi
+constexpr unsigned long RESUME_STEP_MS    = 500;   // pause'dan donus 3-2-1 adim suresi
 constexpr unsigned long SONG_END_PAD_MS   = 2000;  // son notadan sonra bekleme
 constexpr unsigned long MELODY_MUTE_MS    = 400;   // miss sonrasi melodi susar
-constexpr unsigned long RESULT_LOCK_MS    = 600;   // sonuc ekrani girdi kilidi
+constexpr unsigned long RESULT_LOCK_MS    = 1200;  // sonuc ekrani girdi kilidi (olurken vurulan tuslar gecmesin)
+constexpr unsigned long PAUSE_LOCK_MS     = 150;   // pause menusu girdi kilidi
 constexpr unsigned long STANDALONE_MSG_MS = 1200;
 
 // ============ Renkler (RGB565, neon/retro-arcade) ============
@@ -133,4 +135,4 @@ struct Note {
 };
 
 // ============ State machine ============
-enum GameState { ST_MENU, ST_READY, ST_PLAYING, ST_RESULTS, ST_GAMEOVER, ST_PAUSE };
+enum GameState { ST_MENU, ST_READY, ST_PLAYING, ST_RESULTS, ST_GAMEOVER, ST_PAUSE, ST_RESUME };

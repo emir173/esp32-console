@@ -53,7 +53,8 @@ inline void updateEnemies(float dt) {
         e.x += e.vx * dt;
         e.y += e.vy * dt;
 
-        if (e.x < 10 || e.x > SCR_W - 10) e.vx = -e.vx;
+        if (e.x < 10.0f)              { e.x = 10.0f;         e.vx = fabsf(e.vx); }
+        else if (e.x > SCR_W - 10.0f) { e.x = SCR_W - 10.0f; e.vx = -fabsf(e.vx); }
 
         if (e.type == EN_BOSS && e.y > 40) { e.vy = 0.0f; e.y = 40.0f; }
 
@@ -66,6 +67,7 @@ inline void updateEnemies(float dt) {
             float dy = ship.y - e.y;
             float len = sqrtf(dx*dx + dy*dy);
             if (len > 1) { dx /= len; dy /= len; }
+            else         { dx = 0.0f; dy = 1.0f; }   // ust uste: yon yok, mermi asili kalmasin
 
             if (e.type == EN_BOSS) {
                 for (int s = -1; s <= 1; s++) {

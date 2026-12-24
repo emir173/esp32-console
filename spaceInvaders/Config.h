@@ -56,6 +56,7 @@ constexpr int   HUD_H          = 10;
 constexpr int   START_LIVES    = 3;
 constexpr int   INVINCIBLE_MS  = 1500;
 constexpr int   FIRE_COOLDOWN  = 250;
+constexpr unsigned long PAUSE_LOCK_MS = 150;
 constexpr int   TARGET_FPS     = 60;
 constexpr int   FRAME_MS       = (1000 / TARGET_FPS);
 constexpr char HIGH_SCORE_KEY[] = "hs_space"; // NVS keys must fit in 15 characters.

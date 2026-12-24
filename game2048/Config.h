@@ -36,6 +36,7 @@ constexpr unsigned long POP_MS        = 100;   // birlesme pop'u
 constexpr unsigned long SPAWN_MS      = 110;   // yeni karo buyume animasyonu
 constexpr unsigned long GAIN_POPUP_MS = 700;   // paneldeki "+N" gosterimi
 constexpr unsigned long STANDALONE_MSG_MS = 1200;
+constexpr unsigned long PAUSE_LOCK_MS = 150;   // pause ile ayni anda basilan tus menuye sizmasin
 
 // ============ Colors (RGB565) ============
 constexpr uint16_t C565(uint8_t r, uint8_t g, uint8_t b) {

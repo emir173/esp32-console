@@ -62,7 +62,7 @@ struct ParticleSystem : public SharedParticleSystem<MAX_PARTICLES> {
 
 // ============================================================
 //  EKRAN TITREMESI (Screen Shake)
-//  Farkli siddetlerde: tugla kirilma(1.5), raket vurus(0.5), can kaybi(4.0)
+//  Farkli siddetlerde: tugla kirilma(1.5), can kaybi(4.0)
 // ============================================================
 struct ScreenShake {
     float intensity;
@@ -204,6 +204,7 @@ inline void drawLevelClear(TFT_eSprite& canvas, int wave, int score) {
     char waveStr[16];
     snprintf(waveStr, sizeof(waveStr), "WAVE %d", wave);
     int txtW = strlen(waveStr) * 12; // size 2
+    const int titleW = txtW;
     canvas.setCursor((160 - txtW) / 2, 40);
     canvas.print(waveStr);
 
@@ -224,12 +225,24 @@ inline void drawLevelClear(TFT_eSprite& canvas, int wave, int score) {
     // Kutlama parcaciklari (static: bir kez hesapla, her frame ayni pozisyonda ciz)
     static int celebPx[20], celebPy[20];
     static uint16_t celebCol[20];
-    static int lastCelebWave = -1;
-    if (lastCelebWave != wave) {
+    static int lastCelebWave = -1, lastCelebScore = -1;
+    if (lastCelebWave != wave || lastCelebScore != score) {
         lastCelebWave = wave;
+        lastCelebScore = score;
+        // 3x3 kare, 1 px payla ortalanmis bir yazi satirina degiyor mu?
+        auto hitsText = [](int px, int py, int textW, int textY, int textH) {
+            return px + 3 >= (SCR_W - textW) / 2 && px <= (SCR_W + textW) / 2 &&
+                   py + 3 >= textY && py <= textY + textH;
+        };
         for (int i = 0; i < 20; i++) {
-            celebPx[i] = random(10, SCR_W - 10);
-            celebPy[i] = random(20, SCR_H - 20);
+            int px, py;
+            do {
+                px = random(10, SCR_W - 10);
+                py = random(20, SCR_H - 20);
+            } while (hitsText(px, py, titleW, 40, 16) || hitsText(px, py, cw, 55, 16) ||
+                     hitsText(px, py, txtW, 80, 8));
+            celebPx[i] = px;
+            celebPy[i] = py;
             celebCol[i] = BRICK_COLORS[random(0, BRICK_ROWS)];
         }
     }

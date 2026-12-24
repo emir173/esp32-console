@@ -179,7 +179,7 @@ inline void drawPanel(TFT_eSprite &s, uint8_t nextType,
     // FPS (ayarlardan acildiysa)
     if (showFps) {
         s.setTextColor(COLOR_TEXT_DIM);
-        s.setCursor(PANEL_X, 120);
+        s.setCursor(108, 16);   // NEXT kutusunun sagi (BEST ile cakismaz)
         snprintf(buf, sizeof(buf), "FPS:%d", fps);
         s.print(buf);
     }

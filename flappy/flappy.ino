@@ -381,7 +381,7 @@ void loop() {
             if (shakeY < 0) tft.fillRect(0, SCR_H + shakeY, SCR_W, -shakeY, TFT_BLACK);
 
             // --- Transition to GAMEOVER when bird has landed ---
-            if (birdLanded) {
+            if (birdLanded && flashFramesLeft == 0 && shakeFramesLeft == 0) {
                 state = GAMEOVER;
                 gameOverMs = millis();
             }

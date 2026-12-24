@@ -50,13 +50,18 @@ captures/
 # Private Flight configuration (never publish)
 flight/flight_secrets.h
 flight/flight_secrets.local.h
+flight_wifi.txt
 .env
 .env.*
 !.env.example
 
 # Local helper scripts and working notes
 **/system_summary.md
-/TIKLA_KOPYALA.bat
-/derlemeleri_kopyala.py
-/eos_platform_prompt.md
+/tools/TIKLA_KOPYALA.bat
+/tools/derlemeleri_kopyala.py
+/notlar/
 /dungeon/Dungeon Özellikler.py
+
+# Python cache
+__pycache__/
+*.pyc

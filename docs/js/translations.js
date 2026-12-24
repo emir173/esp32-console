@@ -11,7 +11,7 @@ const i18nData = {
       "desc": "Çift çekirdekli işletim sistemi üzerinde 15 oyun çalıştıran, çift ekranlı ESP32 el konsolu.",
       "btn_arch": "Mimariyi İncele",
       "btn_code": "Kaynak Kod",
-      "f1": "Özel RTOS Scheduler",
+      "f1": "FreeRTOS Görevleri",
       "f2": "Triple Buffer Rendering",
       "f3": "15 Yerleşik Oyun",
       "f4": "Çift Çekirdek Mimari",
@@ -35,7 +35,7 @@ const i18nData = {
     "arch": {
       "eyebrow": "ÇİFT ÇEKİRDEK MİMARİSİ",
       "title": "Core 0 hesaplar. Core 1 çizer.<br/>Hiçbiri birbirini bekletmez.",
-      "desc": "Tüm yük iki çekirdeğe dengeli şekilde paylaştırıldı. Oyunun zorlu matematiğini ve fiziklerini arka planda Core 0 hesaplarken, Core 1 sadece ekrana kusursuz ve akıcı görüntüler çizmeye odaklanır.",
+      "desc": "Bu yapı DOOM'da kullanılır: oyunun zorlu matematiğini ve fiziklerini Core 0 hesaplar, Core 1 ekrana çizer. Öteki oyunların kendi çizim döngüleri vardır.",
       "core0_lbl": "CORE 0 — HESAPLAMA",
       "core0_t1": "↳ raycasting · fizik · AI",
       "core0_t2": "↳ OLED çizimi, düşük öncelik",
@@ -71,24 +71,24 @@ const i18nData = {
     },
     "apps": {
       "eyebrow": "UYGULAMALAR",
-      "title": "3 uygulama"
+      "title": "4 uygulama"
     },
     "os": {
       "eyebrow": "İŞLETİM SİSTEMİ",
       "title": "E-OS Launcher.",
       "sub": "Tüm oyunlara ev sahipliği yapan akıcı ve yenilikçi ana menü.",
-      "pause_t": "Donanımsal Duraklatma",
-      "pause_d": "Hangi oyunda olursan ol, joystick butonuna basınca ilgili RTOS task'ı anında askıya alınır.",
+      "pause_t": "Oyun İçi Duraklatma",
+      "pause_d": "Hangi oyunda olursan ol, joystick'e basınca oyun durur; menüden devam edebilir ya da launcher'a dönebilirsin.",
       "ota_t": "OTA Bootloader",
       "ota_d": "SD karttan binary okuyup flash'a yazar. RTC magic value ile reboot sonrası oyun seçimi hatırlanır.",
       "ui_t": "Double-Buffered Menü",
       "ui_d": "Dönen carousel menü, ekran yırtılması olmadan akar — telefon hissiyatına yakın geçişler.",
-      "sound_t": "Donanımsal Ses Kontrolü",
+      "sound_t": "Yazılımsal Ses Kontrolü",
       "sound_d": "Settings menüsü üzerinden sistem genelindeki sesi kapatın, kısın (LOW) veya tam seste oynayın (HIGH).",
       "fps_t": "Canlı FPS Göstergesi",
       "fps_d": "Geliştiriciler için tüm oyunların köşesinde gerçek zamanlı kare hızını (FPS) anlık olarak görebilme imkanı.",
       "cpu_t": "Asenkron Çift Çekirdek",
-      "cpu_d": "Core 0 sadece arka plan görevlerini ve oyun mantığını işlerken, Core 1 tamamen grafik çizimine adanmıştır."
+      "cpu_d": "DOOM'da Core 0 oyun mantığını işler, Core 1 grafikleri çizer."
     },
     "roadmap": {
       "eyebrow": "YOL HARİTASI",
@@ -104,7 +104,7 @@ const i18nData = {
     },
     "build": {
       "eyebrow": "DERLEME",
-      "title": "Arduino IDE veya PlatformIO.",
+      "title": "Arduino IDE ile derlenir.",
       "sub": "Gerekli kütüphaneler ve pin ayarları aşağıda — tüm detaylar repo içinde.",
       "code1": "// Gerekli kütüphaneler",
       "code2": "// Ekran sürücüsü — User_Setup.h ile yapılandırılır",
@@ -135,7 +135,7 @@ const i18nData = {
       "desc": "Dual-screen ESP32 handheld console running 15 games on a dual-core operating system.",
       "btn_arch": "View Architecture",
       "btn_code": "Source Code",
-      "f1": "Custom RTOS Scheduler",
+      "f1": "FreeRTOS Tasks",
       "f2": "Triple Buffer Rendering",
       "f3": "15 Native Games",
       "f4": "Dual-Core Architecture",
@@ -159,7 +159,7 @@ const i18nData = {
     "arch": {
       "eyebrow": "DUAL-CORE ARCHITECTURE",
       "title": "Core 0 computes. Core 1 renders.<br/>Neither waits for the other.",
-      "desc": "The workload is perfectly balanced across two cores. While Core 0 handles the heavy game logic and physics in the background, Core 1 focuses entirely on drawing smooth graphics to the screen.",
+      "desc": "DOOM uses this design: Core 0 handles the heavy game logic and physics while Core 1 draws to the screen. The other games use their own rendering loops.",
       "core0_lbl": "CORE 0 — COMPUTE",
       "core0_t1": "↳ raycasting · physics · AI",
       "core0_t2": "↳ OLED rendering, low priority",
@@ -195,24 +195,24 @@ const i18nData = {
     },
     "apps": {
       "eyebrow": "APPS",
-      "title": "3 apps"
+      "title": "4 apps"
     },
     "os": {
       "eyebrow": "OPERATING SYSTEM",
       "title": "E-OS Launcher.",
       "sub": "Fluid, rotating (carousel) main menu interface hosting all games.",
-      "pause_t": "Hardware Pause",
-      "pause_d": "Instantly suspend the active RTOS task by pressing the joystick button in any game.",
+      "pause_t": "In-Game Pause",
+      "pause_d": "Press the joystick in any game to pause; continue or return to the launcher from the menu.",
       "ota_t": "OTA Bootloader",
       "ota_d": "Reads binaries from SD card and writes to flash. Reboot state is remembered via RTC magic values.",
       "ui_t": "Double-Buffered UI",
       "ui_d": "Rotating carousel menu runs completely tear-free, offering smartphone-like smooth transitions.",
-      "sound_t": "Hardware Sound Control",
+      "sound_t": "Software Sound Control",
       "sound_d": "Mute, lower (LOW), or play games at full volume (HIGH) globally via the Settings menu.",
       "fps_t": "Live FPS Overlay",
       "fps_d": "Real-time frame rate (FPS) overlay available for developers on all games.",
       "cpu_t": "Asynchronous Dual-Core",
-      "cpu_d": "Core 0 strictly handles background tasks and game logic, while Core 1 is dedicated to drawing graphics."
+      "cpu_d": "In DOOM, Core 0 runs the game logic while Core 1 draws the graphics."
     },
     "roadmap": {
       "eyebrow": "ROADMAP",
@@ -228,7 +228,7 @@ const i18nData = {
     },
     "build": {
       "eyebrow": "BUILD",
-      "title": "Arduino IDE or PlatformIO.",
+      "title": "Built with the Arduino IDE.",
       "sub": "Required libraries and pin configs below — all details in the repo.",
       "code1": "// Required libraries",
       "code2": "// Display driver — configured via User_Setup.h",

@@ -91,6 +91,19 @@ bool menuDrawn = false;
 
 int weaponType = 0;
 
+int skill = SKILL_NORMAL;        // menüden seçilir, NVS'te "doom"/"skill"
+static int savedSkill = SKILL_NORMAL;
+bool keyMsgOn = false;
+uint32_t keyMsgMs = 0;
+
+// Yalnız oyun başlarken ve seçim değiştiyse yazılır (flash aşınmasın).
+static void saveSkill() {
+    if (skill == savedSkill) return;
+    Preferences prefs;
+    if (prefs.begin("doom", false)) { prefs.putUChar("skill", (uint8_t)skill); prefs.end(); }
+    savedSkill = skill;
+}
+
 // ════════════════════════════════════════════════════════════
 //  SEVİYE İSTATİSTİKLERİ (orijinal Doom tarzı intermission)
 // ════════════════════════════════════════════════════════════
@@ -158,6 +171,27 @@ int countLevelItemsLeft() {
     return n;
 }
 
+#ifdef EOS_TEST
+// Cihaz testi (tests/cihaz): "durum" komutuna DOOM bilgileri
+void eosTestDurum(Print& p) {
+    p.printf(" oyun=%d menu=%d secim=%d bolumsec=%d seviye=%d can=%d mermi=%d zirh=%d anahtar=%d "
+             "x=%.2f y=%.2f yonx=%.2f yony=%.2f oldurme=%d dusman=%d esya=%d dfps=%d sd=%d zorluk=%d",
+             (int)gameState.load(), (int)inLevelSelect, menuSelection, levelSelectIdx, currentLevel,
+             hp, ammo, armor, (int)hasKey, px, py, dirX, dirY,
+             countLevelKills(), countLevelMonsters(), countLevelItemsLeft(), fps, (int)sdReady, skill);
+    // Bot (tests/cihaz/doom_bot.py): en yakin gorunen dusman ve yerdeki anahtar
+    float enD = 99.0f, ex = 0, ey = 0, kx = 0, ky = 0;
+    for (int i = 0; i < NUM_SPRITES; i++) {
+        const Sprite& s = sprites[i];
+        if (s.type == ST_KEY && s.state == 1) { kx = s.x; ky = s.y; }
+        if (!isMonsterType(s.type) || !isAliveTarget(s)) continue;
+        const float dx = s.x - px, dy = s.y - py, d = sqrtf(dx * dx + dy * dy);
+        if (d > 0.1f && d < enD && checkLOS(px, py, dx, dy, d)) { enD = d; ex = s.x; ey = s.y; }
+    }
+    p.printf(" dmes=%.2f dx=%.2f dy=%.2f kx=%.2f ky=%.2f", enD, ex, ey, kx, ky);
+}
+#endif
+
 // ════════════════════════════════════════════════════════════
 //  WRAPPER FONKSİYONLARI (Platform API)
 // ════════════════════════════════════════════════════════════
@@ -168,7 +202,12 @@ void playSound(uint16_t freq, uint32_t dur) {
 void returnToOS() {
     // TaskDisplay'in devam eden SPI aktarımı bitmeden OS ekranına geçme.
     setGameState(STATE_BOOT);
-    osReturnToOS(tft, false);
+    if (osReturnToOS(tft, false)) return;   // normalde restart; buraya donulmez
+    // Donus basarisiz: DOOM menusune dus (BOOT'ta kalirsa TaskEngine kilitlenir).
+    // setGameState basili B/C'yi kilitler; menude hemen yeniden denenmez.
+    menuDrawn = false;
+    inLevelSelect = false;
+    setGameState(STATE_MENU);
 }
 
 // Yalnızca TaskEngine/setup çağırır; gameMutex tutulurken çağırma.
@@ -196,6 +235,7 @@ void loadLevel(int level) {
     doorAnimCount = 0;      // yarım kalmış kapı animasyonları temizlenir
     exitPressed = false;    // çıkış switch'i normal haline döner
     elevatorPending = false;
+    keyMsgOn = false;
     for (int i = 0; i < NUM_SPRITES; i++) initSprite(i, 0, 0, 0, 0);
     for (int y = 0; y < MH; y++) for (int x = 0; x < MW; x++) {
         if (level == 1)      MAP[y][x] = LEVEL1[y][x];
@@ -309,9 +349,21 @@ void TaskRadar(void * pvParameters) {
     uint8_t r_lastMap[MH][MW] = {{0}};
     float r_lastPx = -1, r_lastPy = -1, r_lastDX = 0, r_lastDY = 0;
     Sprite r_lastSprites[NUM_SPRITES] = {};
+    bool radarShown = false;
 
     for (;;) {
-        if (gameState != STATE_PLAYING) { vTaskDelay(pdMS_TO_TICKS(200)); continue; }
+        if (gameState != STATE_PLAYING) {
+            // Oyundan menuye donulunce eski radar OLED'de kalmasin
+            if (gameState == STATE_MENU && radarShown) {
+                oled.clearBuffer();
+                oled.sendBuffer();
+                radarShown = false;
+                r_lastPx = -1;   // sonraki oyunun ilk karesi mutlaka gonderilsin
+            }
+            vTaskDelay(pdMS_TO_TICKS(200));
+            continue;
+        }
+        radarShown = true;
         oled.setPowerSave(0);
 
         xSemaphoreTake(gameMutex, portMAX_DELAY);
@@ -347,11 +399,10 @@ void TaskRadar(void * pvParameters) {
 
         for (int y = 0; y < MH; y++) {
             for (int x = 0; x < MW; x++) {
-                if (r_map[y][x] > 0 && r_map[y][x] <= 5)
+                // Gizli duvar (31) radarda da normal duvar gibi gorunur
+                if ((r_map[y][x] > 0 && r_map[y][x] <= 5) || r_map[y][x] == 31)
                     oled.drawBox(ox + x * bs, y * bs, bs - 1, bs - 1);
                 else if (r_map[y][x] >= 6 && r_map[y][x] <= 9)
-                    oled.drawFrame(ox + x * bs, y * bs, bs - 1, bs - 1);
-                else if (r_map[y][x] == 31)
                     oled.drawFrame(ox + x * bs, y * bs, bs - 1, bs - 1);
             }
         }
@@ -387,13 +438,19 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
         if (gameState == STATE_MENU) {
             int jy_menu = joyRawY - joyCenterY;
             static uint32_t lastMenuMove = 0;
+            static int lvlRowsSel = -1;   // bolum seciminde zeminleri cizilmis secim (-1 = yeniden ciz)
             uint32_t mnow = millis();
 
             if (!inLevelSelect) {
-                if (abs(jy_menu) > 500 && (mnow - lastMenuMove > 250)) {
-                    menuSelection = (jy_menu < 0) ? 0 : 1;
+                int jx_menu = joyRawX - joyCenterX;
+                if ((abs(jy_menu) > 500 || abs(jx_menu) > 500) && (mnow - lastMenuMove > 250)) {
+                    int oldSel = menuSelection, oldSkill = skill;
+                    if (abs(jy_menu) >= abs(jx_menu))
+                        menuSelection = constrain(menuSelection + (jy_menu < 0 ? -1 : 1), 0, 2);
+                    else if (menuSelection == 2)
+                        skill = constrain(skill + (jx_menu < 0 ? -1 : 1), 0, SKILL_COUNT - 1);
                     lastMenuMove = mnow;
-                    playSound(NOTE_F4, 25);
+                    if (menuSelection != oldSel || skill != oldSkill) playSound(NOTE_F4, 25);
                 }
 
                 if (!menuDrawn) {
@@ -411,46 +468,68 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
                     tft.fillRect(0, 110, 160, 18, COL_RGB(0, 0, 0));
                     tft.drawFastHLine(0, 100, 160, COL_RGB(180, 0, 0));
                     tft.drawFastHLine(0, 101, 160, COL_RGB(80, 0, 0));
+                    // Menu satirlarinin zemini bir kez temizlenir; metin her turda
+                    // opak (siyah zeminli) yazilir → silip yeniden cizme titremesi yok.
+                    tft.fillRect(0, 102, 160, 26, COL_RGB(0, 0, 0));
                     menuDrawn = true;
                 }
 
-                tft.fillRect(0, 102, 160, 26, COL_RGB(0, 0, 0));
-
+                const uint16_t menuBg = COL_RGB(0, 0, 0);
                 {
                     bool sel = (menuSelection == 0);
                     tft.setTextSize(1);
-                    tft.setCursor(47, 105);
+                    tft.setCursor(50, 104);
                     if (sel) {
                         uint8_t pulse = (uint8_t)(128 + 127 * sin(mnow * 0.008f));
-                        tft.setTextColor(COL_RGB(255, pulse / 2, 0));
+                        tft.setTextColor(COL_RGB(255, pulse / 2, 0), menuBg);
                         tft.print("> ");
-                        tft.setTextColor(COL_RGB(255, 200, 0));
+                        tft.setTextColor(COL_RGB(255, 200, 0), menuBg);
                         tft.print("NEW GAME");
                     } else {
-                        tft.setTextColor(TFT_WHITE);
+                        tft.setTextColor(TFT_WHITE, menuBg);
                         tft.print("  NEW GAME");
                     }
                 }
                 {
                     bool sel = (menuSelection == 1);
                     tft.setTextSize(1);
-                    tft.setCursor(44, 118);
+                    tft.setCursor(44, 112);
                     if (sel) {
                         uint8_t pulse = (uint8_t)(128 + 127 * sin(mnow * 0.008f));
-                        tft.setTextColor(COL_RGB(255, pulse / 2, 0));
+                        tft.setTextColor(COL_RGB(255, pulse / 2, 0), menuBg);
                         tft.print("> ");
-                        tft.setTextColor(COL_RGB(255, 200, 0));
+                        tft.setTextColor(COL_RGB(255, 200, 0), menuBg);
                         tft.print("SELECT LVL");
                     } else {
-                        tft.setTextColor(TFT_WHITE);
+                        tft.setTextColor(TFT_WHITE, menuBg);
                         tft.print("  SELECT LVL");
                     }
+                }
+                {
+                    // Zorluk: joystick sag/sol veya A degistirir
+                    bool sel = (menuSelection == 2);
+                    tft.setTextSize(1);
+                    tft.setCursor(32, 120);
+                    if (sel) {
+                        uint8_t pulse = (uint8_t)(128 + 127 * sin(mnow * 0.008f));
+                        tft.setTextColor(COL_RGB(255, pulse / 2, 0), menuBg);
+                        tft.print("> ");
+                        tft.setTextColor(COL_RGB(255, 200, 0), menuBg);
+                    } else {
+                        tft.setTextColor(TFT_WHITE, menuBg);
+                        tft.print("  ");
+                    }
+                    tft.printf(sel ? "SKILL <%s>" : "SKILL  %s ", SKILLS[skill].name);
                 }
 
                 if (!doomButtonReleased(BTN_A)) {
                     playSound(NOTE_E5, 50);
                     delay(200);
-                    if (menuSelection == 0) {
+                    if (menuSelection == 2) {
+                        skill = (skill + 1) % SKILL_COUNT;
+                        blockHeldDoomButtons();      // basili tutunca donup durmasin
+                    } else if (menuSelection == 0) {
+                        saveSkill();
                         currentLevel = 1;
                         hp = 100; ammo = 75; armor = 0; hasKey = false; weaponType = 0;
                         totalKills = 0; totalKillTotal = 0; totalTimeMs = 0;
@@ -503,6 +582,7 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
                         tft.fillScreen(COL_RGB(8, 0, 0));
                     }
                     menuDrawn = true;
+                    lvlRowsSel = -1;   // arka plan yenilendi: satir zeminleri yeniden cizilsin
                 }
 
                 const struct { const char* ep; const char* name; } levels[3] = {
@@ -511,42 +591,48 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
                     { "EP.3", "INFERNO" },
                 };
 
+                // Satir zeminleri yalniz secim degisince cizilir; metin her turda
+                // satir rengiyle opak yazilir (secili/secisiz metin uzunlugu ayni).
+                bool redrawRows = (lvlRowsSel != levelSelectIdx);
                 for (int i = 0; i < 3; i++) {
                     int yRow = 48 + i * 17;
                     bool sel = (i == levelSelectIdx);
+                    uint16_t rowBg = sel ? COL_RGB(30, 5, 0) : COL_RGB(5, 0, 0);
 
-                    if (sel) {
-                        tft.fillRect(14, yRow - 1, 132, 15, COL_RGB(30, 5, 0));
-                        tft.drawFastHLine(14, yRow - 1,  132, COL_RGB(120, 30, 0));
-                        tft.drawFastHLine(14, yRow + 13, 132, COL_RGB(80, 15, 0));
-                    } else {
-                        tft.fillRect(14, yRow - 1, 132, 15, COL_RGB(5, 0, 0));
+                    if (redrawRows) {
+                        tft.fillRect(14, yRow - 1, 132, 15, rowBg);
+                        if (sel) {
+                            tft.drawFastHLine(14, yRow - 1,  132, COL_RGB(120, 30, 0));
+                            tft.drawFastHLine(14, yRow + 13, 132, COL_RGB(80, 15, 0));
+                        }
                     }
 
                     tft.setTextSize(1);
                     tft.setCursor(17, yRow + 2);
                     if (sel) {
                         uint8_t blink = ((mnow / 300) % 2) ? 255 : 180;
-                        tft.setTextColor(COL_RGB(blink, blink / 3, 0));
+                        tft.setTextColor(COL_RGB(blink, blink / 3, 0), rowBg);
                         tft.print("> ");
                     } else {
-                        tft.setTextColor(COL_RGB(40, 8, 0));
+                        tft.setTextColor(COL_RGB(40, 8, 0), rowBg);
                         tft.print("  ");
                     }
 
-                    if (sel) tft.setTextColor(COL_MENU_TITLE);
-                    else    tft.setTextColor(COL_RGB(50, 10, 0));
+                    if (sel) tft.setTextColor(COL_MENU_TITLE, rowBg);
+                    else    tft.setTextColor(COL_RGB(50, 10, 0), rowBg);
                     tft.print(levels[i].ep);
                     tft.print(" ");
 
-                    if (sel) tft.setTextColor(COL_RGB(255, 210, 0));
-                    else    tft.setTextColor(COL_RGB(80, 20, 0));
+                    if (sel) tft.setTextColor(COL_RGB(255, 210, 0), rowBg);
+                    else    tft.setTextColor(COL_RGB(80, 20, 0), rowBg);
                     tft.print(levels[i].name);
                 }
+                lvlRowsSel = levelSelectIdx;
 
                 if (!doomButtonReleased(BTN_A)) {
                     playSound(NOTE_E5, 50);
                     delay(200);
+                    saveSkill();
                     currentLevel = levelSelectIdx + 1;
                     hp = 100; ammo = 75; armor = 0; hasKey = false; weaponType = 0;
                     totalKills = 0; totalKillTotal = 0; totalTimeMs = 0;
@@ -575,19 +661,29 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
         // DOOM PAUSE MENÜSÜ (STATE_PAUSE)
         // ==========================================
         if (gameState == STATE_PAUSE) {
+            static uint32_t pauseShownMs = 0;
             if (!menuDrawn) {
                 vTaskDelay(pdMS_TO_TICKS(100));
                 // Ortak OS pause kutusu (doom kirmizi temasi). menuDrawn ile
                 // sadece bir kez cizilir → pause sirasinda render durur, FPS'e etki yok.
                 osDrawPause(tft, COL_RGB(255, 50, 50));
                 menuDrawn = true;
+                pauseShownMs = millis();
+            }
+            // Pause oncesi/aninda basilan tus menu komutu sayilmasin: kilit
+            // suresince basili tuslar yeniden kilitlenir (birakilip basilmali).
+            if (millis() - pauseShownMs < PAUSE_LOCK_MS) {
+                blockHeldDoomButtons();
+                vTaskDelay(pdMS_TO_TICKS(50));
+                continue;
             }
 
             if (!doomButtonReleased(BTN_A)) {
                 playSound(NOTE_D5, 40);
                 delay(200);
-                setGameState(STATE_PLAYING);
                 lastFrame = millis();
+                fpsTimer = millis(); frameCount = 0;   // pause süresi FPS'i düşük göstermesin
+                setGameState(STATE_PLAYING);
             }
             else if (!doomButtonReleased(BTN_B)) {
                 playSound(NOTE_G4, 50);
@@ -692,6 +788,7 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
                     playSound(NOTE_G4, 50);
                     delay(200);
                     returnToOS();
+                    break;                                  // basarisizsa menu durumuna gecildi
                 }
                 vTaskDelay(pdMS_TO_TICKS(100));
             }
@@ -760,17 +857,17 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
             if (victory) {
                 tft.setTextSize(2);
                 tft.setTextColor(COL_RGB(255, 210, 0));
-                tft.setCursor(80 - tft.textWidth("YOU WIN!") / 2, 26);
+                tft.setCursor(80 - tft.textWidth("YOU WIN!") / 2, 23);
                 tft.print("YOU WIN!");
 
                 tft.setTextSize(1);
                 tft.setTextColor(COL_WHITE);
                 uint32_t vsec = totalTimeMs / 1000;
                 snprintf(buf, sizeof(buf), "KILLS %d/%d", totalKills, totalKillTotal);
-                tft.setCursor(80 - tft.textWidth(buf) / 2, 52);
+                tft.setCursor(80 - tft.textWidth(buf) / 2, 46);
                 tft.print(buf);
                 snprintf(buf, sizeof(buf), "TIME %u:%02u", (unsigned)(vsec / 60), (unsigned)(vsec % 60));
-                tft.setCursor(80 - tft.textWidth(buf) / 2, 64);
+                tft.setCursor(80 - tft.textWidth(buf) / 2, 57);
                 tft.print(buf);
 
                 int16_t menuX = 80 - tft.textWidth("[A] Play Again") / 2;
@@ -787,31 +884,35 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
                 tft.setTextSize(1);
                 tft.setTextColor(COL_AMMO_VAL);
                 const char* epname = (currentLevel == 1) ? "EP.1 PHOBOS" : "EP.2 DEIMOS";
-                tft.setCursor(80 - tft.textWidth(epname) / 2, 24);
+                tft.setCursor(80 - tft.textWidth(epname) / 2, 20);
                 tft.print(epname);
 
                 tft.setTextSize(2);
                 tft.setTextColor(COL_GAMEOVER);
-                tft.setCursor(80 - tft.textWidth("FINISHED") / 2, 36);
+                tft.setCursor(80 - tft.textWidth("FINISHED") / 2, 31);
                 tft.print("FINISHED");
 
                 tft.setTextSize(1);
                 tft.setTextColor(COL_WHITE);
-                tft.setCursor(38, 62); tft.print("KILLS");
+                tft.setCursor(38, 53); tft.print("KILLS");
                 snprintf(buf, sizeof(buf), "%d/%d", kills, killTotal);
-                tft.setCursor(122 - tft.textWidth(buf), 62); tft.print(buf);
+                tft.setCursor(122 - tft.textWidth(buf), 53); tft.print(buf);
 
-                tft.setCursor(38, 74); tft.print("ITEMS");
+                tft.setCursor(38, 64); tft.print("ITEMS");
                 snprintf(buf, sizeof(buf), "%d/%d", items, levelItemTotal);
-                tft.setCursor(122 - tft.textWidth(buf), 74); tft.print(buf);
+                tft.setCursor(122 - tft.textWidth(buf), 64); tft.print(buf);
 
-                tft.setCursor(38, 86); tft.print("TIME");
+                tft.setCursor(38, 75); tft.print("TIME");
                 snprintf(buf, sizeof(buf), "%u:%02u", (unsigned)(tsec / 60), (unsigned)(tsec % 60));
-                tft.setCursor(122 - tft.textWidth(buf), 86); tft.print(buf);
+                tft.setCursor(122 - tft.textWidth(buf), 75); tft.print(buf);
 
                 tft.setTextColor(COL_AMMO_VAL);
-                tft.setCursor(80 - tft.textWidth("[A] CONTINUE") / 2, 101);
+                tft.setCursor(80 - tft.textWidth("[A] CONTINUE") / 2, 89);
                 tft.print("[A] CONTINUE");
+                // B/C da calisiyor; ekranda yazili olsun (Game Over ile tutarli)
+                tft.setTextColor(COL_WHITE);
+                tft.setCursor(80 - tft.textWidth("[B] Menu  [C] OS") / 2, 100);
+                tft.print("[B] Menu  [C] OS");
 
                 playSound(NOTE_C5, 70);
                 vTaskDelay(pdMS_TO_TICKS(90));
@@ -849,7 +950,10 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
                     break;
                 }
                 if (!doomButtonReleased(BTN_C)) {   // [C] OS Menu → launcher
+                    playSound(NOTE_G4, 50);
+                    delay(200);
                     returnToOS();
+                    break;                          // basarisizsa menu durumuna gecildi
                 }
                 vTaskDelay(pdMS_TO_TICKS(100));
             }
@@ -953,6 +1057,7 @@ void IRAM_ATTR TaskEngine(void * pvParameters) {
         renderSprites(activeFB, pitch);
         renderWeapon(activeFB, pitch, now);
         renderDamageEffect(activeFB, now);
+        renderKeyMessage(activeFB, now);
 
         if (xSemaphoreTake(fb_swap_mutex, pdMS_TO_TICKS(5)) == pdTRUE) {
             int8_t old_ready = fb_ready;
@@ -1001,7 +1106,8 @@ void IRAM_ATTR TaskDisplay(void * pvParameters) {
                 bool displayKey = hasKey, displayShield = lastShieldState;
                 uint32_t displayMelee = meleeTimer;
                 xSemaphoreGive(gameMutex);
-                checkScreenshotFB(fb[toDisplay], SW, SH);
+                // Tampon 160x128 ayrilir; yakalama yalniz tam boyu kabul eder (alt 24 satir siyah, HUD TFT'de)
+                checkScreenshotFB(fb[toDisplay], SCR_W, SCR_H);
 
                 tft.pushImage(0, 0, SW, SH, fb[toDisplay]);
 
@@ -1079,6 +1185,37 @@ void startupFailure(const char* message) {
     for (;;) vTaskDelay(pdMS_TO_TICKS(100));
 }
 
+// Kart ya da /doom resimleri yoksa düşmanlar, eşyalar ve silah görünmez.
+// Görevler başlamadan setup() içinde çağrılır; A ile oyuna devam edilir.
+static void filesWarning() {
+    for (;;) {
+        tft.fillScreen(COL_NEARBLACK);
+        tft.drawRect(5, 12, 150, 104, COL_DARKRED);
+        tft.setTextSize(1);
+        const char* lines[] = { sdReady ? "DOOM FILES MISSING" : "SD CARD NOT FOUND",
+                                "Copy the doom folder", "to the SD card.",
+                                "Enemies and items", "will be invisible.",
+                                "[A] Play anyway", "[B] OS Menu" };
+        const int16_t ys[] = { 20, 36, 46, 60, 70, 88, 100 };
+        for (int i = 0; i < 7; i++) {
+            tft.setTextColor(i == 0 ? COL_GAMEOVER : i < 5 ? COL_WHITE : COL_AMMO_VAL);
+            tft.setCursor(80 - tft.textWidth(lines[i]) / 2, ys[i]);
+            tft.print(lines[i]);
+        }
+        blockHeldDoomButtons();                  // launcher'dan basılı kalan A sayılmasın
+        for (;;) {
+            delay(20);
+            if (!doomButtonReleased(BTN_A)) { playSound(NOTE_E5, 50); return; }
+            if (!doomButtonReleased(BTN_B)) {
+                playSound(NOTE_G4, 50);
+                delay(200);
+                osReturnToOS(tft, false);        // normalde dönmez
+                break;                           // OS açılamadı: uyarıyı yeniden çiz
+            }
+        }
+    }
+}
+
 void setup() {
     // 1) Buzzer sustur (reset sonrasi cizirti onler)
     osInitBuzzer();
@@ -1148,6 +1285,7 @@ void setup() {
         tex[ST_SKULLS][i] = COL_CHROMA;
     }
 
+    bool filesOk = false;      // oynamak icin sart olan resimler okundu mu
     if (sdReady) {
         oled.begin();
         oled.clearBuffer();
@@ -1211,6 +1349,15 @@ void setup() {
             loadBMP("/doom/v_duman.bmp", 42, fileBuf);
 
             loadTitlePic(fileBuf);
+
+            // Biri eksikse ilgili sprite görünmez kalır (chroma)
+            filesOk = true;
+            for (const char* f : { "mermi", "can", "anahtar", "armor", "t_bekle", "p_bekle",
+                                   "z_dur", "z_yuru", "p_dur", "p_yuru1", "b_dur", "b_yuru", "v_dur" }) {
+                char path[32];
+                snprintf(path, sizeof(path), "/doom/%s.bmp", f);
+                if (!SD.exists(path)) filesOk = false;
+            }
             free(fileBuf);
         }
 
@@ -1221,7 +1368,6 @@ void setup() {
         oled.setFont(u8g2_font_6x10_tr);
         oled.drawStr(7, 30, "SD CARD NOT FOUND!");
         oled.sendBuffer();
-        delay(2000);
     }
 
     digitalWrite(SD_CS, HIGH); SPI.end(); delay(50);
@@ -1269,7 +1415,13 @@ void setup() {
         prefs.begin("os", true);
         showFps = prefs.getBool("show_fps", false);
         prefs.end();
+        if (prefs.begin("doom", true)) {
+            skill = savedSkill = constrain((int)prefs.getUChar("skill", SKILL_NORMAL), 0, SKILL_COUNT - 1);
+            prefs.end();
+        }
     }
+    makeKeyMessage();
+    if (!filesOk) filesWarning();
 
     lastFrame = millis(); fpsTimer = millis();
     if (xTaskCreatePinnedToCore(TaskEngine, "TaskEngine", 30000, NULL, 2, NULL, 0) != pdPASS ||

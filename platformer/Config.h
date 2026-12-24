@@ -48,6 +48,10 @@ constexpr int PH = 7;
 constexpr int MAX_ENEMIES  = 8;
 constexpr int NUM_LEVELS   = 3;
 
+// ============ Tuş Kilitleri (ms) ============
+constexpr uint32_t PAUSE_LOCK_MS = 150;   // pause ile aynı anda basılan tuş menüye sızmasın
+constexpr uint32_t END_LOCK_MS   = 600;   // zıplama tuşu (A) sonuç ekranını geçmesin
+
 // ============ RGB565 Renk Makrosu ============
 #define RGB(r,g,b) ((uint16_t)(((r)&0xF8)<<8)|(((g)&0xFC)<<3)|((b)>>3))
 
@@ -118,7 +122,7 @@ const uint8_t LVL1[MAP_H * MAP_W] PROGMEM = {
     1,1,1,1,1,1,1,1,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
 };
 
-// ---- LEVEL 2: ORTA (dikenleri atla, 1 düşman, merdiven) ----
+// ---- LEVEL 2: ORTA (dikenleri atla, düşman yok, merdiven) ----
 const uint8_t LVL2[MAP_H * MAP_W] PROGMEM = {
     0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
     0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -138,7 +142,7 @@ const uint8_t LVL2[MAP_H * MAP_W] PROGMEM = {
     1,1,1,1,1,1,1,1,3,3,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
 };
 
-// ---- LEVEL 3: ZOR (dikenler, 2 düşman, 2-tile boşluklu merdiven) ----
+// ---- LEVEL 3: ZOR (dikenler, 1 düşman, 2-tile boşluklu merdiven) ----
 const uint8_t LVL3[MAP_H * MAP_W] PROGMEM = {
     0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
     0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,

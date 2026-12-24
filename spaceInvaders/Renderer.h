@@ -260,7 +260,7 @@ inline void drawBunkers(TFT_eSprite &canvas, const BunkerManager &bm) {
                 if (!b.blocks[r][c]) continue;
                 int bx = b.blockX(c);
                 int by = b.blockY(r);
-                canvas.fillRect(bx + 1, by + 1, BUNKER_BLOCK_W - 2, BUNKER_BLOCK_H - 2, COL_BUNKER);
+                canvas.fillRect(bx, by, BUNKER_BLOCK_W, BUNKER_BLOCK_H, COL_BUNKER);
                 canvas.drawPixel(bx, by, COL_BUNKER_HL);
             }
         }
@@ -306,9 +306,10 @@ inline void drawHUD(TFT_eSprite &canvas, int score, int wave, int lives, int fps
 
     if (showFps) {
         char fpsStr[16];
-        int len = snprintf(fpsStr, sizeof(fpsStr), "FPS:%d", fps);
+        int len = snprintf(fpsStr, sizeof(fpsStr), "F:%d", fps);
         canvas.setTextColor(TFT_GREEN);
-        canvas.setCursor(SCR_W - len * 6 - 2, 1);
+        // Can simgelerinin solu; 3 haneli dalga sayisina binmesin diye 2 px kayar
+        canvas.setCursor((wave > 99 ? 126 : 124) - len * 6, 1);
         canvas.print(fpsStr);
     }
 

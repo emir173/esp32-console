@@ -157,9 +157,34 @@ inline bool floodCanReach(int sx, int sy, uint8_t targetTile, bool blockLocked) 
     return false;
 }
 
+// Başlangıçtan ulaşılan kare sayısı (sandık ve kilitli kapı geçilir sayılır).
+// Lav ya da tüccar haritanın bir köşesini (sandık, düşman) kapatıyor mu denetimi.
+inline int floodArea(int sx, int sy) {
+    static uint8_t  visited[MAP_H][MAP_W];
+    static uint16_t stack[MAP_W * MAP_H];
+    memset(visited, 0, sizeof(visited));
+    int top = 0, area = 1;
+    stack[top++] = (uint16_t)(sy * MAP_W + sx);
+    visited[sy][sx] = 1;
+    while (top > 0) {
+        uint16_t idx = stack[--top];
+        int x = idx % MAP_W, y = idx / MAP_W;
+        for (int d = 0; d < 4; d++) {
+            int nx = x + DIR_DX[d], ny = y + DIR_DY[d];
+            if (!inMap(nx, ny) || visited[ny][nx]) continue;
+            uint8_t t = tiles[ny][nx];
+            if (t == TILE_WALL || t == TILE_PILLAR || t == TILE_LAVA) continue;
+            visited[ny][nx] = 1;
+            area++;
+            stack[top++] = (uint16_t)(ny * MAP_W + nx);
+        }
+    }
+    return area;
+}
+
 // ------------------------------------------------------------
 //  Fog of War — SADECE oyuncu hareket edince çağrılır (lazy)
-//  Manhattan mesafesi FOG_RADIUS içindeki tile'lar görünür olur.
+//  Öklid (dairesel) mesafesi FOG_RADIUS içindeki tile'lar görünür olur.
 // ------------------------------------------------------------
 inline void updateFog(int px, int py) {
     // Boss katında fog of war yok — tüm oda kalıcı görünür
@@ -215,6 +240,23 @@ inline bool randomFloorInRoom(const Room &r, int &outX, int &outY) {
 }
 
 // ------------------------------------------------------------
+//  Sandık yerleşimi: merdivenin tek yolunu kapatmaz. Sandık yalnız
+//  açılınca geçilir; dolu envanterde açılmadığı için kat kilitleniyordu.
+// ------------------------------------------------------------
+inline void placeChests(int firstRoom) {
+    int chestCount = random(CHEST_MIN, CHEST_MAX + 1);
+    for (int c = 0; c < chestCount; c++) {
+        for (int t = 0; t < SPAWN_TRIES; t++) {
+            int cx, cy;
+            if (!randomFloorInRoom(rooms[random(firstRoom, roomCount)], cx, cy)) continue;
+            tiles[cy][cx] = TILE_CHEST;
+            if (floodCanReach(startTileX, startTileY, TILE_STAIRS, false)) break;
+            tiles[cy][cx] = TILE_FLOOR;
+        }
+    }
+}
+
+// ------------------------------------------------------------
 //  BOSS ODASI ÜRETİMİ (v2.0) — 11x9 tek oda, 4 köşede sütun.
 //  Fog yok, merdiven/sandık/tüccar yok; merdiven boss ölünce belirir.
 // ------------------------------------------------------------
@@ -247,7 +289,8 @@ inline void generateBossRoom() {
     // Oyuncu solda, boss (2x2) sağ merkezde
     startTileX = rx + 1;
     startTileY = ry + BOSS_ROOM_H / 2;
-    bossStartX = rx + BOSS_ROOM_W - 5;
+    // Sütunlu arenada bir kare solda: eski yerde gövde (17,12) sütununa giriyordu
+    bossStartX = rx + BOSS_ROOM_W - (lichArena ? 5 : 6);
     bossStartY = ry + BOSS_ROOM_H / 2 - 1;
 
     // Fog yok ama SADECE oda + 1 tile duvar çerçevesi görünür;
@@ -284,6 +327,11 @@ inline void placeSpecialTiles() {
 //  CELLULAR AUTOMATA MAĞARA ÜRETİMİ (Faz 2)
 // ------------------------------------------------------------
 inline void generateCAMap() {
+    // Ulaşılabilir alan CA_MIN_AREA'dan küçükse (başlangıç küçük bir cepte)
+    // harita baştan üretilir; sınırlı deneme, son deneme olduğu gibi kabul edilir.
+    static uint8_t visited[MAP_H][MAP_W];
+    static uint16_t stack[MAP_W * MAP_H];
+    for (int attempt = 0; attempt < CA_GEN_TRIES; attempt++) {
     // 1. Rastgele doldur (%45 duvar)
     for (int y = 0; y < MAP_H; y++) {
         for (int x = 0; x < MAP_W; x++) {
@@ -330,11 +378,10 @@ inline void generateCAMap() {
         if (startTileY >= MAP_H - 1) { startTileY = 1; startTileX = 1; }
     }
 
-    // 4. Flood fill ile ulaşılabilir alanı işaretle
-    static uint8_t visited[MAP_H][MAP_W];
+    // 4. Flood fill ile ulaşılabilir alanı işaretle (alan sayılır)
     memset(visited, 0, sizeof(visited));
-    static uint16_t stack[MAP_W * MAP_H];
     int top = 0;
+    int area = 1;
     stack[top++] = (uint16_t)(startTileY * MAP_W + startTileX);
     visited[startTileY][startTileX] = 1;
 
@@ -346,9 +393,12 @@ inline void generateCAMap() {
             if (!inMap(nx, ny) || visited[ny][nx]) continue;
             if (tiles[ny][nx] == TILE_WALL) continue;
             visited[ny][nx] = 1;
+            area++;
             stack[top++] = (uint16_t)(ny * MAP_W + nx);
         }
     }
+    if (area >= CA_MIN_AREA) break;   // Yeterli mağara; aksi halde yeniden üret
+    }   // deneme döngüsü
 
     // 5. Ulaşılamayan boşlukları duvar yap (adaları sil)
     for (int y = 1; y < MAP_H - 1; y++) {
@@ -376,18 +426,22 @@ inline void generateCAMap() {
     tiles[bestY][bestX] = TILE_STAIRS;
 
     // 8. Sandıklar
-    int chestCount = random(CHEST_MIN, CHEST_MAX + 1);
-    for (int c = 0; c < chestCount; c++) {
-        int cx, cy;
-        if (randomFloorInRoom(rooms[0], cx, cy)) tiles[cy][cx] = TILE_CHEST;
-    }
+    placeChests(0);
 
     // 9. Özel Biyom Tile'ları (placeSpecialTiles roomCount > 1 istediği için burada manuel yapıyoruz)
     uint8_t sp = (currentBiome == BIOME_CAVE) ? TILE_SWAMP : TILE_LAVA;
     int n = random(SPECIAL_TILES_MIN, SPECIAL_TILES_MAX + 1);
     for (int i = 0; i < n; i++) {
         int cx, cy;
-        if (randomFloorInRoom(rooms[0], cx, cy)) tiles[cy][cx] = sp;
+        if (randomFloorInRoom(rooms[0], cx, cy)) {
+            int before = (sp == TILE_LAVA) ? floodArea(startTileX, startTileY) : 0;
+            tiles[cy][cx] = sp;
+            // Lav merdivene giden tek yolu kesmesin, bir köşeyi (sandık) kapatmasın
+            if (sp == TILE_LAVA &&
+                (!floodCanReach(startTileX, startTileY, TILE_STAIRS, false) ||
+                 floodArea(startTileX, startTileY) != before - 1))
+                tiles[cy][cx] = TILE_FLOOR;
+        }
     }
 
     // 10. Başlangıç görüşü
@@ -468,12 +522,7 @@ inline void generateMap(int floorNum) {
     tiles[rooms[bestRoom].cy()][rooms[bestRoom].cx()] = TILE_STAIRS;
 
     // 7. Sandıklar: 1-3 rastgele odaya (oda 0 hariç)
-    int chestCount = random(CHEST_MIN, CHEST_MAX + 1);
-    for (int c = 0; c < chestCount && roomCount > 1; c++) {
-        const Room &r = rooms[random(1, roomCount)];
-        int cx, cy;
-        if (randomFloorInRoom(r, cx, cy)) tiles[cy][cx] = TILE_CHEST;
-    }
+    placeChests(1);
 
     // 7.5 Biyom özel tile'ları (bataklık/çiçek/lav) — v2.0
     placeSpecialTiles();
@@ -482,12 +531,12 @@ inline void generateMap(int floorNum) {
     //    Softlock koruması: kilit duvarken en az bir sandığa ulaşılabilmeli
     //    (anahtar o sandıktan garanti çıkar). Ulaşılamıyorsa kilit iptal.
     if (floorNum >= LOCKED_MIN_FLOOR && random(0, 2) == 0) {
-        // Rastgele bir TILE_DOOR seç
-        int doorX = -1, doorY = -1;
-        for (int t = 0; t < SPAWN_TRIES; t++) {
-            int x = random(1, MAP_W - 1), y = random(1, MAP_H - 1);
-            if (tiles[y][x] == TILE_DOOR) { doorX = x; doorY = y; break; }
-        }
+        // Bütün kapılar arasından eşit şansla birini seç. (Rastgele kare denemek
+        // kapıyı çoğu katta bulamıyordu: %50 yerine %8 kilitli kapı çıkıyordu.)
+        int doorX = -1, doorY = -1, doorCount = 0;
+        for (int y = 1; y < MAP_H - 1; y++)
+            for (int x = 1; x < MAP_W - 1; x++)
+                if (tiles[y][x] == TILE_DOOR && random(0, ++doorCount) == 0) { doorX = x; doorY = y; }
         if (doorX >= 0) {
             tiles[doorY][doorX] = TILE_LOCKED;
             if (floodCanReach(startTileX, startTileY, TILE_CHEST, true)) {
